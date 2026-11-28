@@ -28,11 +28,12 @@ import {
 } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Cpu, Database, Users, XCircle, FileText, MessageSquare, Bot, Send, PlusCircle, Zap, CreditCard, BarChart3, Building2, Upload, AlertTriangle, Receipt, Link2, UserPlus, LayoutDashboard, TrendingUp, DollarSign, FileOutput, ArrowRight, Settings, Mail, MoreHorizontal, Ban, Unlock, RefreshCw, History, StickyNote, Gavel, Search, FileSearch, Minus, Plus } from 'lucide-react';
+import { Cpu, Database, Users, XCircle, FileText, MessageSquare, Bot, Send, PlusCircle, Zap, CreditCard, BarChart3, Building2, Upload, AlertTriangle, Receipt, Link2, UserPlus, LayoutDashboard, TrendingUp, DollarSign, FileOutput, ArrowRight, Settings, Mail, MoreHorizontal, Ban, Unlock, RefreshCw, History, StickyNote, Gavel, Search, FileSearch, Minus, Plus, Briefcase } from 'lucide-react';
 import { AudienciaCopilotAdminReport } from '@/components/admin/AudienciaCopilotAdminReport';
 import { CopilotoAnnouncementEmailCard } from '@/components/admin/CopilotoAnnouncementEmailCard';
 import { InviteEmailsCard } from '@/components/admin/InviteEmailsCard';
 import { ControlPruebaAdminReport } from '@/components/admin/ControlPruebaAdminReport';
+import { EstudiosManagement } from '@/components/admin/EstudiosManagement';
 import {
   AUDIENCIA_COPILOT_TRIAL_SESSIONS,
   type AudienciaCopilotTrial,
@@ -92,6 +93,8 @@ type User = {
   phone?: string;
   colegioId?: string | null;
   colegioName?: string | null;
+  estudioId?: string | null;
+  estudioName?: string | null;
   premiumSource?: 'payment' | 'colegio' | 'admin' | null;
   premiumForever?: boolean;
   adminNotes?: string | null;
@@ -116,7 +119,7 @@ function sortUsersByRegistration(list: User[], registrationDates: Record<string,
 function matchesUserSearch(user: User, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const haystack = [user.name, user.email, user.phone, user.colegioName, user.adminNotes]
+  const haystack = [user.name, user.email, user.phone, user.colegioName, user.estudioName, user.adminNotes]
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
@@ -808,7 +811,7 @@ function UserManagement() {
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por nombre, email, teléfono o colegio..."
+                placeholder="Buscar por nombre, email, teléfono, colegio o estudio..."
                 className="h-9 pl-8"
               />
             </div>
@@ -868,6 +871,7 @@ function UserManagement() {
                 <TableHead>Estado</TableHead>
                 <TableHead>Plan</TableHead>
                 <TableHead>Colegio</TableHead>
+                <TableHead>Estudio</TableHead>
                 <TableHead className="text-right">Acciones</TableHead>
               </TableRow>
             </TableHeader>
@@ -961,6 +965,7 @@ function UserManagement() {
                     )}
                   </TableCell>
                   <TableCell>{user.colegioName || '-'}</TableCell>
+                  <TableCell>{user.estudioName || '-'}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1 flex-wrap">
                       {user.tier !== 'premium' ? (
@@ -2452,7 +2457,7 @@ function AdminDashboard() {
   );
 }
 
-const BASE_TABS = ['dashboard', 'users', 'colegios', 'stats', 'audiencias', 'pruebas', 'payments', 'config'] as const;
+const BASE_TABS = ['dashboard', 'users', 'estudios', 'colegios', 'stats', 'audiencias', 'pruebas', 'payments', 'config'] as const;
 const VALID_COLEGIO_SUB = ['convenios', 'responsables'] as const;
 const VALID_CONFIG_TABS = ['payments', 'email', 'system', 'logs', 'ai-test'] as const;
 
@@ -2597,6 +2602,7 @@ function AdminTabs() {
         <AdminTabsList>
           <AdminTabTrigger value="dashboard"><LayoutDashboard className="h-4 w-4 shrink-0"/> Dashboard</AdminTabTrigger>
           <AdminTabTrigger value="users"><Users className="h-4 w-4 shrink-0"/> Usuarios</AdminTabTrigger>
+          <AdminTabTrigger value="estudios"><Briefcase className="h-4 w-4 shrink-0"/> Estudios</AdminTabTrigger>
           <AdminTabTrigger value="colegios"><Building2 className="h-4 w-4 shrink-0"/> Colegios</AdminTabTrigger>
           <AdminTabTrigger value="stats"><BarChart3 className="h-4 w-4 shrink-0"/> Estadísticas</AdminTabTrigger>
           <AdminTabTrigger value="audiencias"><Gavel className="h-4 w-4 shrink-0"/> Uso Audiencias</AdminTabTrigger>
@@ -2612,6 +2618,10 @@ function AdminTabs() {
 
       <TabsContent value="users">
         <UserManagement />
+      </TabsContent>
+
+      <TabsContent value="estudios">
+        <EstudiosManagement />
       </TabsContent>
 
       <TabsContent value="colegios">

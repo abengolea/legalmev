@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUidFromRequest } from '@/lib/api-auth';
 import {
-  resolveControlPruebaAccessForUser,
   type ControlPruebaAccess,
   type ControlPruebaTrial,
 } from '@/lib/control-prueba-access';
+import { resolveControlPruebaAccessForUser } from '@/lib/control-prueba-quota';
 
 export type ControlPruebaAuth = {
   uid: string;
@@ -35,6 +35,7 @@ export async function authorizeControlPrueba(
 
   const access = await resolveControlPruebaAccessForUser(adminDb, auth.uid, {
     email: userData.email as string | undefined,
+    estudioId: (userData.estudioId as string | undefined) ?? null,
     controlPruebaTrial: userData.controlPruebaTrial as ControlPruebaTrial | undefined,
   });
 

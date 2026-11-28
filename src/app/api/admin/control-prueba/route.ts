@@ -3,11 +3,6 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { authorizeControlPrueba } from '@/lib/control-prueba-api-auth';
 import {
-  consumeControlPruebaQuota,
-  formatControlPruebaQuotaExhaustedError,
-  type ControlPruebaTrial,
-} from '@/lib/control-prueba-access';
-import {
   CONTROL_PRUEBA_COLLECTION,
   detectSistemaFromUrl,
   normalizeItems,
@@ -95,6 +90,8 @@ export async function GET(request: NextRequest) {
             used: auth.access.used,
             canCreate: auth.access.canCreate,
             monthlyResetAt: auth.access.monthlyResetAt ?? null,
+            source: auth.access.source ?? 'personal',
+            estudioName: auth.access.estudioName ?? null,
           },
     });
   } catch (err) {
@@ -111,16 +108,6 @@ export async function POST(request: NextRequest) {
     const auth = await authorizeControlPrueba(request);
     if (auth instanceof NextResponse) return auth;
 
-    if (!auth.unlimited && !auth.access.canCreate) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: formatControlPruebaQuotaExhaustedError(auth.access),
-        },
-        { status: 403 },
-      );
-    }
-
     if (!auth.access.hasAccess) {
       return NextResponse.json(
         { ok: false, error: 'Acceso restringido a Control de prueba' },
@@ -135,16 +122,6 @@ export async function POST(request: NextRequest) {
     }
 
     const adminDb = getAdminDb();
-
-    if (!auth.unlimited) {
-      const quota = await consumeControlPruebaQuota(adminDb, auth.uid, {
-        email: auth.userData.email as string | undefined,
-        controlPruebaTrial: auth.userData.controlPruebaTrial as ControlPruebaTrial | undefined,
-      });
-      if (!quota.ok) {
-        return NextResponse.json({ ok: false, error: quota.error }, { status: 403 });
-      }
-    }
 
     const now = FieldValue.serverTimestamp();
     const expedienteUrl = body.expedienteUrl?.trim() ?? '';

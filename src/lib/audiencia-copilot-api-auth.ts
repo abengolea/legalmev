@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { verifyUidFromRequest } from '@/lib/api-auth';
 import {
-  resolveAudienciaCopilotAccess,
   type AudienciaCopilotAccess,
   type AudienciaCopilotTrial,
 } from '@/lib/audiencia-copilot-access';
+import { resolveAudienciaCopilotAccessForUser } from '@/lib/audiencia-copilot-quota';
 
 export type AudienciaCopilotAuth = {
   uid: string;
@@ -33,8 +33,9 @@ export async function authorizeAudienciaCopilot(
     return NextResponse.json({ ok: false, error: 'Usuario inactivo' }, { status: 403 });
   }
 
-  const access = resolveAudienciaCopilotAccess({
+  const access = await resolveAudienciaCopilotAccessForUser(adminDb, auth.uid, {
     email: userData.email as string | undefined,
+    estudioId: (userData.estudioId as string | undefined) ?? null,
     audienciaCopilotTrial: userData.audienciaCopilotTrial as AudienciaCopilotTrial | undefined,
   });
 

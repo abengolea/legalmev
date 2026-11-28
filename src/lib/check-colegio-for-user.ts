@@ -4,6 +4,7 @@ import { normalizeMembers, type ColegioMember } from '@/lib/colegio-members';
 import { PDF_DOWNLOADS_UNLIMITED, lifetimePremiumUserFields } from '@/lib/pdf-downloads-policy';
 import { buildRegistrationControlPruebaTrial } from '@/lib/control-prueba-access';
 import { buildDefaultAudienciaCopilotTrial } from '@/lib/audiencia-copilot-access';
+import { linkEstudioForUser } from '@/lib/estudio';
 
 export type CheckColegioResult =
   | { ok: true; alreadyPremium: true; premiumSource?: string | null; colegioName?: string }
@@ -106,6 +107,16 @@ export async function checkColegioForUser(
   const userSnap = await userRef.get();
   const userData = userSnap.data();
   if (!userSnap.exists || !userData) return { ok: true, noEmail: true };
+
+  try {
+    await linkEstudioForUser(adminDb, uid, {
+      email: profile.email,
+      name: typeof userData.name === 'string' ? userData.name : null,
+      estudioId: typeof userData.estudioId === 'string' ? userData.estudioId : null,
+    });
+  } catch (err) {
+    console.warn('[check-colegio] No se pudo vincular estudio', err);
+  }
 
   const email = profile.email;
   const premiumSource = userData.premiumSource as string | null | undefined;

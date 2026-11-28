@@ -1,8 +1,13 @@
+import {
+  CONTROL_PRUEBA_PAGES_PER_CREDIT,
+  describeControlPruebaPdfCredits,
+} from '@/lib/control-prueba-credits';
+
 export const IMPORT_STAGES = [
   { id: 'upload', label: 'Cargar PDF', hint: 'Subí el expediente. Extraer texto no usa IA.' },
-  { id: 'analyze', label: 'Analizar con IA', hint: 'El análisis comienza cuando lo solicitás.' },
+  { id: 'analyze', label: 'Analizar con IA', hint: 'El análisis comienza cuando lo solicitás. Los créditos se calculan según las páginas.' },
   { id: 'review', label: 'Revisar resultados', hint: 'Confirmá o corregí las medidas detectadas.' },
-  { id: 'confirm', label: 'Confirmar y guardar', hint: 'La importación termina al confirmar.' },
+  { id: 'confirm', label: 'Confirmar y guardar', hint: 'El primer análisis descuenta créditos según la extensión del PDF.' },
 ] as const;
 
 export type ImportStageId = (typeof IMPORT_STAGES)[number]['id'];
@@ -103,7 +108,14 @@ export type ControlPruebaQuotaView = {
   used: number;
   canCreate: boolean;
   monthlyResetAt?: string | null;
+  source?: 'estudio' | 'personal' | 'unlimited' | string | null;
+  estudioName?: string | null;
 };
+
+/** El crédito de IA se consume al confirmar el primer análisis, no al crear un expediente vacío. */
+export function shouldConsumeControlPruebaIaQuota(existingPdfFileName?: string | null): boolean {
+  return !existingPdfFileName?.trim();
+}
 
 export function formatControlPruebaQuotaCopy(quota: ControlPruebaQuotaView): {
   usedLine: string;
@@ -111,9 +123,14 @@ export function formatControlPruebaQuotaCopy(quota: ControlPruebaQuotaView): {
   exhausted: boolean;
 } {
   const exhausted = quota.remaining <= 0;
-  const usedLine = exhausted
-    ? `Usaste ${quota.used} de ${quota.limit} controles disponibles.`
-    : `Usaste ${quota.used} de ${quota.limit} controles · te quedan ${quota.remaining}.`;
+  const shared = quota.source === 'estudio' && quota.estudioName;
+  const usedLine = shared
+    ? exhausted
+      ? `El estudio ${quota.estudioName} usó ${quota.used} de ${quota.limit} créditos de IA (cupo compartido).`
+      : `Cupo del estudio ${quota.estudioName}: ${quota.used} de ${quota.limit} · quedan ${quota.remaining} (compartido entre el estudio).`
+    : exhausted
+      ? `Usaste ${quota.used} de ${quota.limit} créditos de análisis con IA.`
+      : `Créditos de IA: ${quota.used} de ${quota.limit} · te quedan ${quota.remaining}.`;
 
   const resetAt = quota.monthlyResetAt ? new Date(quota.monthlyResetAt) : null;
   const hasRenewal = resetAt != null && !Number.isNaN(resetAt.getTime());
@@ -126,6 +143,40 @@ export function formatControlPruebaQuotaCopy(quota: ControlPruebaQuotaView): {
     : null;
 
   return { usedLine, renewalLine, exhausted };
+}
+
+/** Texto corto: IA cobra créditos en el primer análisis según páginas; reanálisis y alta manual no. */
+export function formatControlPruebaIaCreditHint(opts: {
+  quota: ControlPruebaQuotaView | null;
+  consumesCredit: boolean;
+  numPages?: number | null;
+}): string | null {
+  if (opts.quota == null) return null;
+  if (!opts.consumesCredit) {
+    return 'No consume créditos: este expediente ya fue analizado con IA.';
+  }
+  if (opts.quota.remaining <= 0) {
+    return 'Sin créditos de IA. Crear un expediente a mano no consume créditos.';
+  }
+
+  const pages =
+    typeof opts.numPages === 'number' && Number.isFinite(opts.numPages) && opts.numPages > 0
+      ? Math.round(opts.numPages)
+      : null;
+
+  if (pages == null) {
+    return `El análisis usa 1 crédito cada ${CONTROL_PRUEBA_PAGES_PER_CREDIT} páginas · te quedan ${opts.quota.remaining}.`;
+  }
+
+  const notice = describeControlPruebaPdfCredits({
+    numPages: pages,
+    remaining: opts.quota.remaining,
+    consumesCredit: true,
+  });
+  if (!notice.sufficient) {
+    return `${notice.headline} Te quedan ${opts.quota.remaining}: no alcanza.`;
+  }
+  return `${notice.headline} Te quedan ${opts.quota.remaining}.`;
 }
 
 export function countItemsByTipo(items: { tipo?: string | null }[]): { tipo: string; count: number }[] {

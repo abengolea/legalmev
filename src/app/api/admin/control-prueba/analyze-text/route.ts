@@ -3,10 +3,10 @@ import { getAdminDb } from '@/lib/firebase-admin';
 import { authorizeControlPrueba } from '@/lib/control-prueba-api-auth';
 import {
   assertControlPruebaExpedienteAccess,
-  consumeControlPruebaQuota,
   formatControlPruebaQuotaExhaustedError,
   type ControlPruebaTrial,
 } from '@/lib/control-prueba-access';
+import { assertControlPruebaCreditsAvailable, consumeControlPruebaQuota } from '@/lib/control-prueba-quota';
 import type { ControlPruebaItem } from '@/types/control-prueba';
 import {
   applyImportToFirestore,
@@ -14,6 +14,8 @@ import {
   type ImportPreviewPayload,
 } from '@/lib/control-prueba-import-apply';
 import { serializeControlPruebaDoc } from '@/lib/control-prueba';
+import { shouldConsumeControlPruebaIaQuota } from '@/lib/control-prueba-import-ux';
+import { creditsForPdfPages, resolvePdfPageCount } from '@/lib/control-prueba-credits';
 
 export const maxDuration = 120;
 
@@ -27,6 +29,8 @@ type AnalyzeBody = {
   expedienteId?: string;
   mergeMode?: 'append' | 'replace' | 'reconcile';
   pdfFileName?: string;
+  numPages?: number;
+  textoLength?: number;
   /** Solo analiza con IA y devuelve preview (no guarda). */
   previewOnly?: boolean;
   /** Confirma importación con datos del preview (sin re-ejecutar IA). */
@@ -45,6 +49,14 @@ function countByCategoria(items: ControlPruebaItem[]): Record<string, number> {
     if (cat in counts) counts[cat] += 1;
   }
   return counts;
+}
+
+function resolveImportCredits(body: AnalyzeBody): { pages: number; credits: number } {
+  const pages = resolvePdfPageCount({
+    numPages: body.numPages ?? body.preview?.numPages,
+    textoLength: body.textoLength ?? body.preview?.textoLength ?? body.texto?.length,
+  });
+  return { pages, credits: creditsForPdfPages(pages) };
 }
 
 function countByParte(items: ControlPruebaItem[]): Record<string, number> {
@@ -73,6 +85,7 @@ export async function POST(request: NextRequest) {
     if (body.confirmImport && body.preview) {
       const expedienteId = body.expedienteId?.trim() || null;
       const adminDb = getAdminDb();
+      let consumeIa = true;
 
       if (expedienteId) {
         const owned = await assertControlPruebaExpedienteAccess(
@@ -84,7 +97,16 @@ export async function POST(request: NextRequest) {
         if (!owned.ok) {
           return NextResponse.json({ ok: false, error: owned.error }, { status: owned.status });
         }
-      } else if (!auth.unlimited) {
+        consumeIa = shouldConsumeControlPruebaIaQuota(
+          typeof owned.data.pdfFileName === 'string' ? owned.data.pdfFileName : null,
+        );
+      } else {
+        consumeIa = true;
+      }
+
+      const { pages, credits } = resolveImportCredits(body);
+
+      if (consumeIa && !auth.unlimited) {
         if (!auth.access.canCreate) {
           return NextResponse.json(
             {
@@ -94,10 +116,20 @@ export async function POST(request: NextRequest) {
             { status: 403 },
           );
         }
-        const quota = await consumeControlPruebaQuota(adminDb, auth.uid, {
-          email: auth.userData.email as string | undefined,
-          controlPruebaTrial: auth.userData.controlPruebaTrial as ControlPruebaTrial | undefined,
-        });
+        const enough = assertControlPruebaCreditsAvailable(auth.access, credits, pages);
+        if (!enough.ok) {
+          return NextResponse.json({ ok: false, error: enough.error }, { status: 403 });
+        }
+        const quota = await consumeControlPruebaQuota(
+          adminDb,
+          auth.uid,
+          {
+            email: auth.userData.email as string | undefined,
+            estudioId: (auth.userData.estudioId as string | undefined) ?? null,
+            controlPruebaTrial: auth.userData.controlPruebaTrial as ControlPruebaTrial | undefined,
+          },
+          { amount: credits, numPages: pages },
+        );
         if (!quota.ok) {
           return NextResponse.json({ ok: false, error: quota.error }, { status: 403 });
         }
@@ -138,6 +170,8 @@ export async function POST(request: NextRequest) {
           },
           oficiosAutenticidad: body.preview.oficiosAutenticidadPendientes.length,
           tokenUsage: body.preview.tokenUsage,
+          creditsCharged: consumeIa && !auth.unlimited ? credits : 0,
+          numPages: pages,
         },
       });
     }
@@ -160,6 +194,39 @@ export async function POST(request: NextRequest) {
       expedienteId: body.expedienteId ?? null,
     });
 
+    let consumeIaPreview = true;
+    if (body.expedienteId?.trim()) {
+      const adminDb = getAdminDb();
+      const owned = await assertControlPruebaExpedienteAccess(
+        adminDb,
+        body.expedienteId.trim(),
+        auth.uid,
+        'edit',
+      );
+      if (owned.ok) {
+        consumeIaPreview = shouldConsumeControlPruebaIaQuota(
+          typeof owned.data.pdfFileName === 'string' ? owned.data.pdfFileName : null,
+        );
+      }
+    }
+
+    const previewCredits = resolveImportCredits({
+      ...body,
+      texto: rawTexto,
+      textoLength: body.textoLength ?? rawTexto.length,
+    });
+
+    if (consumeIaPreview && !auth.unlimited) {
+      const enough = assertControlPruebaCreditsAvailable(
+        auth.access,
+        previewCredits.credits,
+        previewCredits.pages,
+      );
+      if (!enough.ok) {
+        return NextResponse.json({ ok: false, error: enough.error }, { status: 403 });
+      }
+    }
+
     const result = await runImportAnalysis({
       texto: rawTexto,
       caratula: body.caratula,
@@ -170,6 +237,8 @@ export async function POST(request: NextRequest) {
       pdfFileName: body.pdfFileName,
       parteRepresentada: body.parteRepresentada,
       partesRepresentadas: body.partesRepresentadas,
+      numPages: previewCredits.pages,
+      textoLength: body.textoLength ?? rawTexto.length,
     });
 
     if (!result.ok) {

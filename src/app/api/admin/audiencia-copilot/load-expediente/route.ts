@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { authorizeAudienciaCopilot } from '@/lib/audiencia-copilot-api-auth';
 import {
-  AUDIENCIA_COPILOT_TRIAL_SESSIONS,
-  canCreateAudienciaSession,
+  canCreateFromAudienciaAccess,
+  formatAudienciaQuotaExhaustedError,
   type AudienciaCopilotTrial,
 } from '@/lib/audiencia-copilot-access';
+import { consumeAudienciaCopilotQuota } from '@/lib/audiencia-copilot-quota';
 import { GEMINI_MODEL_ID } from '@/lib/gemini-model';
 import { EMPTY_TOKEN_USAGE } from '@/lib/ai-token-usage';
 import {
@@ -40,24 +40,24 @@ export async function POST(request: NextRequest) {
     const auth = await authorizeAudienciaCopilot(request);
     if (auth instanceof NextResponse) return auth;
 
+    if (!canCreateFromAudienciaAccess(auth.access)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: formatAudienciaQuotaExhaustedError(auth.access),
+        },
+        { status: 403 }
+      );
+    }
+
     const adminDb = getAdminDb();
     const userSnap = await adminDb.collection('users').doc(auth.uid).get();
     const userData = userSnap.data() ?? {};
     const copilotUser = {
       email: userData.email as string | undefined,
+      estudioId: (userData.estudioId as string | undefined) ?? null,
       audienciaCopilotTrial: userData.audienciaCopilotTrial as AudienciaCopilotTrial | undefined,
     };
-
-    if (!canCreateAudienciaSession(copilotUser)) {
-      const limit = copilotUser.audienciaCopilotTrial?.limit ?? 0;
-      return NextResponse.json(
-        {
-          ok: false,
-          error: `Alcanzaste el límite de ${limit} audiencias de prueba. Contactá a LegalMev para ampliar el acceso.`,
-        },
-        { status: 403 }
-      );
-    }
 
     const form = await request.formData();
     const upload = await readUploadFile(form.get('file'));
@@ -86,6 +86,13 @@ export async function POST(request: NextRequest) {
       lastUpdatedAt: now,
     };
 
+    if (!auth.unlimited) {
+      const consumed = await consumeAudienciaCopilotQuota(adminDb, auth.uid, copilotUser);
+      if (!consumed.ok) {
+        return NextResponse.json({ ok: false, error: consumed.error }, { status: 403 });
+      }
+    }
+
     const sessionRef = adminDb.collection(COLLECTION).doc();
 
     await sessionRef.set({
@@ -103,29 +110,6 @@ export async function POST(request: NextRequest) {
       createdAt: now,
       updatedAt: now,
     });
-
-    if (!auth.unlimited) {
-      const existingTrial = copilotUser.audienciaCopilotTrial;
-      if (!existingTrial || typeof existingTrial.limit !== 'number') {
-        await adminDb.collection('users').doc(auth.uid).set(
-          {
-            audienciaCopilotTrial: {
-              limit: AUDIENCIA_COPILOT_TRIAL_SESSIONS,
-              used: 1,
-              grantedAt: now,
-              grantedBy: 'auto',
-            },
-            updatedAt: now,
-          },
-          { merge: true }
-        );
-      } else {
-        await adminDb.collection('users').doc(auth.uid).update({
-          'audienciaCopilotTrial.used': FieldValue.increment(1),
-          updatedAt: now,
-        });
-      }
-    }
 
     return NextResponse.json({
       ok: true,

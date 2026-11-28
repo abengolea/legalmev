@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuth, getAdminDb } from '@/lib/firebase-admin';
-import {
-  AUDIENCIA_COPILOT_TRIAL_SESSIONS,
-  resolveAudienciaCopilotAccess,
-} from '@/lib/audiencia-copilot-access';
+import { AUDIENCIA_COPILOT_TRIAL_SESSIONS } from '@/lib/audiencia-copilot-access';
+import { resolveAudienciaCopilotAccessForUser } from '@/lib/audiencia-copilot-quota';
+
 
 async function authUid(request: NextRequest): Promise<
   | { ok: true; uid: string }
@@ -38,8 +37,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: true, show: false, reason: 'dismissed' });
   }
 
-  const audienciaCopilot = resolveAudienciaCopilotAccess({
+  const audienciaCopilot = await resolveAudienciaCopilotAccessForUser(adminDb, auth.uid, {
     email: userData?.email as string | undefined,
+    estudioId: (userData?.estudioId as string | undefined) ?? null,
     audienciaCopilotTrial: userData?.audienciaCopilotTrial as
       | import('@/lib/audiencia-copilot-access').AudienciaCopilotTrial
       | undefined,
@@ -64,6 +64,8 @@ export async function GET(request: NextRequest) {
     trialLimit: audienciaCopilot.limit ?? AUDIENCIA_COPILOT_TRIAL_SESSIONS,
     trialRemaining: audienciaCopilot.remaining ?? AUDIENCIA_COPILOT_TRIAL_SESSIONS,
     trialUsed: audienciaCopilot.used ?? 0,
+    estudioName: audienciaCopilot.estudioName ?? null,
+    quotaSource: audienciaCopilot.source ?? 'personal',
     tieneConvenioColegio,
     colegioName,
   });

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuth, getAdminDb } from '@/lib/firebase-admin';
 import { isColegioAdminUser, isPlatformAdminUser } from '@/lib/platform-admin';
-import { resolveAudienciaCopilotAccess } from '@/lib/audiencia-copilot-access';
-import { resolveControlPruebaAccessForUser } from '@/lib/control-prueba-access';
+import { resolveAudienciaCopilotAccessForUser } from '@/lib/audiencia-copilot-quota';
+import { resolveControlPruebaAccessForUser } from '@/lib/control-prueba-quota';
 
 /**
  * GET /api/user/me
@@ -35,19 +35,25 @@ export async function GET(request: NextRequest) {
       isColegioAdminUser(adminDb, uid),
     ]);
 
-    const audienciaCopilot = resolveAudienciaCopilotAccess({
+    const estudioFields = {
       email: data.email as string | undefined,
-      audienciaCopilotTrial: data.audienciaCopilotTrial as
-        | import('@/lib/audiencia-copilot-access').AudienciaCopilotTrial
-        | undefined,
-    });
+      estudioId: (data.estudioId as string | undefined) ?? null,
+    };
 
-    const controlPrueba = await resolveControlPruebaAccessForUser(adminDb, uid, {
-      email: data.email as string | undefined,
-      controlPruebaTrial: data.controlPruebaTrial as
-        | import('@/lib/control-prueba-access').ControlPruebaTrial
-        | undefined,
-    });
+    const [audienciaCopilot, controlPrueba] = await Promise.all([
+      resolveAudienciaCopilotAccessForUser(adminDb, uid, {
+        ...estudioFields,
+        audienciaCopilotTrial: data.audienciaCopilotTrial as
+          | import('@/lib/audiencia-copilot-access').AudienciaCopilotTrial
+          | undefined,
+      }),
+      resolveControlPruebaAccessForUser(adminDb, uid, {
+        ...estudioFields,
+        controlPruebaTrial: data.controlPruebaTrial as
+          | import('@/lib/control-prueba-access').ControlPruebaTrial
+          | undefined,
+      }),
+    ]);
 
     const pagosSnap = await adminDb
       .collection('pagos')
@@ -91,6 +97,8 @@ export async function GET(request: NextRequest) {
         audienciaCopilotSharedAccess: !audShared.empty,
         premiumSource: data.premiumSource ?? null,
         colegioName: typeof data.colegioName === 'string' ? data.colegioName : null,
+        estudioId: typeof data.estudioId === 'string' ? data.estudioId : null,
+        estudioName: typeof data.estudioName === 'string' ? data.estudioName : null,
       },
     });
   } catch (err) {

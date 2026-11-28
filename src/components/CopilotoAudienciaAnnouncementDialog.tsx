@@ -24,6 +24,8 @@ type AnnouncementPayload = {
   trialUsed?: number;
   tieneConvenioColegio?: boolean;
   colegioName?: string;
+  estudioName?: string | null;
+  quotaSource?: string;
 };
 
 const SESSION_SHOWN_KEY = 'legalmev-copiloto-announcement-shown';
@@ -36,6 +38,16 @@ function mensajePrueba(payload: AnnouncementPayload): string {
   const remaining = payload.trialRemaining ?? 0;
   const limit = payload.trialLimit ?? 1;
   const used = payload.trialUsed ?? 0;
+  const estudio = payload.quotaSource === 'estudio' && payload.estudioName
+    ? payload.estudioName
+    : null;
+
+  if (estudio) {
+    if (remaining <= 0) {
+      return `El estudio ${estudio} agotó el cupo compartido de ${limit} audiencia${limit === 1 ? '' : 's'}.`;
+    }
+    return `El estudio ${estudio} tiene ${remaining} de ${limit} audiencia${limit === 1 ? '' : 's'} compartidas entre sus integrantes.`;
+  }
 
   if (remaining <= 0) {
     return used > 0

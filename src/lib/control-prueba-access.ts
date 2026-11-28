@@ -1,5 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore';
-import { isControlPruebaSuperAdminUser } from '@/lib/platform-admin';
+import { formatEstudioQuotaExhaustedError, type EstudioUserFields } from '@/lib/estudio-types';
 import {
   canEditResource,
   canViewResource,
@@ -31,7 +31,7 @@ export type ControlPruebaTrial = {
   monthlyResetAt?: string | null;
 };
 
-export type ControlPruebaUserFields = {
+export type ControlPruebaUserFields = EstudioUserFields & {
   email?: string | null;
   controlPruebaTrial?: ControlPruebaTrial | null;
 };
@@ -44,6 +44,9 @@ export type ControlPruebaAccess = {
   limit: number | null;
   used: number | null;
   monthlyResetAt?: string | null;
+  source?: 'estudio' | 'personal' | 'unlimited';
+  estudioId?: string | null;
+  estudioName?: string | null;
 };
 
 /** Prueba automática al registrarse: 5 controles en total (sin renovación mensual). */
@@ -162,6 +165,7 @@ export function resolveControlPruebaAccess(
       remaining: null,
       limit: null,
       used: null,
+      source: 'unlimited',
     };
   }
 
@@ -187,72 +191,26 @@ export function resolveControlPruebaAccess(
     limit,
     used,
     monthlyResetAt,
+    source: 'personal',
   };
-}
-
-export async function resolveControlPruebaAccessForUser(
-  adminDb: Firestore,
-  uid: string,
-  user: ControlPruebaUserFields,
-): Promise<ControlPruebaAccess> {
-  const superAdmin = await isControlPruebaSuperAdminUser(adminDb, uid);
-  if (superAdmin) {
-    return resolveControlPruebaAccess(user, { superAdmin: true });
-  }
-
-  let trial = await ensureControlPruebaTrialForUser(adminDb, uid, user);
-  if (trial && typeof trial.limit === 'number' && trial.limit > 0) {
-    trial = await maybeResetControlPruebaTrial(adminDb, uid, trial);
-  }
-
-  return resolveControlPruebaAccess({ ...user, controlPruebaTrial: trial });
 }
 
 /** Mensaje al agotar el cupo: solo menciona renovación si hay fecha configurada. */
 export function formatControlPruebaQuotaExhaustedError(
-  access: Pick<ControlPruebaAccess, 'limit' | 'monthlyResetAt'>,
+  access: Pick<ControlPruebaAccess, 'limit' | 'monthlyResetAt' | 'estudioName' | 'source'>,
 ): string {
   const resetAt = access.monthlyResetAt ? new Date(access.monthlyResetAt) : null;
   const hasRenewal = resetAt != null && !Number.isNaN(resetAt.getTime());
+  if (access.source === 'estudio' && access.estudioName && access.limit != null) {
+    return `${formatEstudioQuotaExhaustedError('controlPrueba', {
+      limit: access.limit,
+      estudioName: access.estudioName,
+    })} Podés seguir creando expedientes a mano.`;
+  }
   if (hasRenewal) {
-    return `Alcanzaste el límite de ${access.limit ?? CONTROL_PRUEBA_TRIAL_ADMIN_LIMIT} controles este mes. Se renueva automáticamente.`;
+    return `Alcanzaste el límite de ${access.limit ?? CONTROL_PRUEBA_TRIAL_ADMIN_LIMIT} créditos de análisis con IA este mes. Se renueva automáticamente. Podés seguir creando expedientes a mano.`;
   }
-  return `Alcanzaste el límite de ${access.limit ?? CONTROL_PRUEBA_TRIAL_DEFAULT_LIMIT} controles de prueba. Contactanos si necesitás más.`;
-}
-
-export async function consumeControlPruebaQuota(
-  adminDb: Firestore,
-  uid: string,
-  user: ControlPruebaUserFields,
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const access = await resolveControlPruebaAccessForUser(adminDb, uid, user);
-  if (!access.hasAccess) {
-    return { ok: false, error: 'Sin acceso a Control de prueba' };
-  }
-  if (access.unlimited) {
-    return { ok: true };
-  }
-  if (!access.canCreate) {
-    return {
-      ok: false,
-      error: formatControlPruebaQuotaExhaustedError(access),
-    };
-  }
-
-  const trial = user.controlPruebaTrial ?? (await ensureControlPruebaTrialForUser(adminDb, uid, user));
-  const { monthlyResetAt, shouldReset } = effectiveTrialUsage(trial);
-  const used = shouldReset ? 1 : (trial.used ?? 0) + 1;
-
-  await adminDb.collection('users').doc(uid).update({
-    controlPruebaTrial: {
-      ...trial,
-      used,
-      monthlyResetAt: monthlyResetAt ?? null,
-    },
-    updatedAt: new Date().toISOString(),
-  });
-
-  return { ok: true };
+  return `Alcanzaste el límite de ${access.limit ?? CONTROL_PRUEBA_TRIAL_DEFAULT_LIMIT} créditos de análisis con IA. Podés crear expedientes a mano y seguir editando los existentes.`;
 }
 
 export async function assertControlPruebaExpedienteOwner(

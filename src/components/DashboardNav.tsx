@@ -24,7 +24,7 @@ import {
 import { Separator } from './ui/separator';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Button } from './ui/button';
-import { LayoutDashboard, LogOut, Shield, Users, Building2, BarChart3, CreditCard, Settings, Landmark, Receipt, Gavel, FileSearch, BellRing } from 'lucide-react';
+import { LayoutDashboard, LogOut, Shield, Users, Building2, BarChart3, CreditCard, Settings, Landmark, Receipt, Gavel, FileSearch, BellRing, Briefcase } from 'lucide-react';
 import { Logo } from './Logo';
 import { useSidebar } from '@/components/ui/sidebar';
 
@@ -274,6 +274,11 @@ export function DashboardNav() {
                     <SidebarMenuSubItem>
                       <SidebarMenuSubButton asChild isActive={adminTab === 'users'}>
                         <Link href="/admin?tab=users"><Users className="size-4" /> Usuarios</Link>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                    <SidebarMenuSubItem>
+                      <SidebarMenuSubButton asChild isActive={adminTab === 'estudios'}>
+                        <Link href="/admin?tab=estudios"><Briefcase className="size-4" /> Estudios</Link>
                       </SidebarMenuSubButton>
                     </SidebarMenuSubItem>
                     <SidebarMenuSubItem>

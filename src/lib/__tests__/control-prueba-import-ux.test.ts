@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   countItemsByParte,
   countItemsByTipo,
+  formatControlPruebaIaCreditHint,
   formatControlPruebaQuotaCopy,
   importProgressMessage,
   pdfExtractErrorCopy,
   resolveImportStageStatuses,
+  shouldConsumeControlPruebaIaQuota,
 } from '@/lib/control-prueba-import-ux';
 import { formatControlPruebaQuotaExhaustedError } from '@/lib/control-prueba-access';
 
@@ -132,6 +134,20 @@ describe('formatControlPruebaQuotaCopy', () => {
     expect(copy.exhausted).toBe(true);
     expect(copy.renewalLine).toMatch(/Se renueva el/i);
   });
+
+  it('habla del cupo compartido del estudio', () => {
+    const copy = formatControlPruebaQuotaCopy({
+      used: 3,
+      limit: 10,
+      remaining: 7,
+      canCreate: true,
+      monthlyResetAt: null,
+      source: 'estudio',
+      estudioName: 'Pérez & Asoc.',
+    });
+    expect(copy.usedLine).toMatch(/Pérez & Asoc/);
+    expect(copy.usedLine).toMatch(/compartido/);
+  });
 });
 
 describe('formatControlPruebaQuotaExhaustedError', () => {
@@ -140,7 +156,7 @@ describe('formatControlPruebaQuotaExhaustedError', () => {
       limit: 5,
       monthlyResetAt: null,
     });
-    expect(message).toMatch(/5 controles de prueba/);
+    expect(message).toMatch(/5 créditos de análisis con IA/);
     expect(message).not.toMatch(/este mes/i);
     expect(message).not.toMatch(/renueva/i);
   });
@@ -161,6 +177,56 @@ describe('formatControlPruebaQuotaExhaustedError', () => {
     });
     expect(message).not.toMatch(/renueva/i);
     expect(message).not.toMatch(/este mes/i);
+  });
+
+  it('menciona el estudio cuando el cupo compartido se agotó', () => {
+    const message = formatControlPruebaQuotaExhaustedError({
+      limit: 20,
+      monthlyResetAt: null,
+      source: 'estudio',
+      estudioName: 'Pérez & Asoc.',
+    });
+    expect(message).toMatch(/Pérez & Asoc/);
+    expect(message).toMatch(/compartido/);
+  });
+});
+
+describe('shouldConsumeControlPruebaIaQuota', () => {
+  it('cobra crédito en el primer análisis', () => {
+    expect(shouldConsumeControlPruebaIaQuota(undefined)).toBe(true);
+    expect(shouldConsumeControlPruebaIaQuota('')).toBe(true);
+    expect(shouldConsumeControlPruebaIaQuota('   ')).toBe(true);
+  });
+
+  it('no cobra crédito si el expediente ya tiene PDF analizado', () => {
+    expect(shouldConsumeControlPruebaIaQuota('causa.pdf')).toBe(false);
+  });
+});
+
+describe('formatControlPruebaIaCreditHint', () => {
+  it('no muestra hint si no hay cupo (cuenta sin límite)', () => {
+    expect(
+      formatControlPruebaIaCreditHint({ quota: null, consumesCredit: true }),
+    ).toBeNull();
+  });
+
+  it('distingue IA con crédito vs reanálisis y alta sin créditos', () => {
+    const quota = {
+      used: 2,
+      limit: 5,
+      remaining: 3,
+      canCreate: true,
+      monthlyResetAt: null,
+    };
+    expect(formatControlPruebaIaCreditHint({ quota, consumesCredit: true })).toMatch(
+      /1 crédito cada 200 páginas/,
+    );
+    expect(
+      formatControlPruebaIaCreditHint({ quota, consumesCredit: true, numPages: 80 }),
+    ).toMatch(/1 crédito/);
+    expect(formatControlPruebaIaCreditHint({ quota, consumesCredit: false })).toMatch(
+      /No consume créditos/,
+    );
   });
 });
 
