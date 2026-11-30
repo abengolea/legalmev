@@ -28,7 +28,7 @@ async function readUploadFile(file: FormDataEntryValue | null): Promise<{
 
 /**
  * POST /api/admin/audiencia-copilot/sessions/[id]/import-preguntas
- * Extrae preguntas de un PDF/texto del abogado (sin IA).
+ * Extrae preguntas de un PDF, Word o texto del abogado (sin IA).
  */
 export async function POST(
   request: NextRequest,
@@ -64,24 +64,13 @@ export async function POST(
         const upload = await readUploadFile(form.get('file'));
         if (!upload) {
           return NextResponse.json(
-            { ok: false, error: 'Subí un PDF o .txt, o pegá el cuestionario.' },
+            { ok: false, error: 'Subí un PDF, Word o .txt, o pegá el cuestionario.' },
             { status: 400 }
           );
         }
         if (upload.buffer.length > MAX_FILE_BYTES) {
           return NextResponse.json(
             { ok: false, error: 'Archivo demasiado grande (máx. 8 MB)' },
-            { status: 400 }
-          );
-        }
-        const ext = upload.name.toLowerCase();
-        if (ext.endsWith('.doc') || ext.endsWith('.docx')) {
-          return NextResponse.json(
-            {
-              ok: false,
-              error:
-                'Word no se puede leer directo. Guardalo como PDF o .txt, o pegá las preguntas acá.',
-            },
             { status: 400 }
           );
         }

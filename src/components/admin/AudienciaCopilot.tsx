@@ -2387,7 +2387,7 @@ export function AudienciaCopilot() {
                   )}
                 </CardTitle>
                 <CardDescription>
-                  Cargá el cuestionario que ya armaste (PDF o texto). La IA puede sumar otras
+                  Cargá el cuestionario que ya armaste (PDF, Word o texto). La IA puede sumar otras
                   sugerencias al actualizar el contexto o al anotar respuestas en audiencia.
                 </CardDescription>
               </CardHeader>

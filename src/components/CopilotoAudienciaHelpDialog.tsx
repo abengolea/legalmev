@@ -37,7 +37,7 @@ const PASOS = [
     icon: Users,
     titulo: '3. Organizá los declarantes',
     texto:
-      'Revisá los testigos del expediente. Podés cargar un PDF o texto con las preguntas que ya armaste: se suman al cuestionario y la IA puede sugerir otras. Marcá la bandeja y elegí el declarante activo.',
+      'Revisá los testigos del expediente. Podés arrastrar un PDF o Word con las preguntas que ya armaste: se suman al cuestionario y la IA puede sugerir otras. Marcá la bandeja y elegí el declarante activo.',
   },
   {
     icon: MessageSquare,
