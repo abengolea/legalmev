@@ -12,7 +12,7 @@ import {
   TRASLADO_PUNTOS_ESTADOS,
 } from '@/types/control-prueba';
 import { resolveCategoria, type EstadoStyle } from '@/lib/control-prueba';
-import { esCierrePrueba } from '@/lib/control-prueba-cierre';
+import { esCierreInformativa, esCierrePrueba } from '@/lib/control-prueba-cierre';
 import { itemCuentaComoAudienciaFijadaEnFiltro } from '@/lib/control-prueba-audiencia-prueba';
 import { hijosDePadre } from '@/lib/control-prueba-subprocesos';
 
@@ -193,17 +193,14 @@ export function estadoAgregadoPruebaChip(item: Pick<ControlPruebaItem, 'tipo' | 
     }
     return 'pendiente_produccion';
   }
-  if (item.tipo === 'informativa') {
+  if (
+    item.tipo === 'informativa' ||
+    item.tipo === 'oficio' ||
+    item.tipo === 'oficio_electronico'
+  ) {
     if (estado === 'valoracion_judicial') return 'valoracion_judicial';
-    if (
-      estado === 'producida' ||
-      estado === 'cumplido' ||
-      estado === 'diligenciado' ||
-      estado === 'contestado'
-    ) {
-      return 'producida';
-    }
-    if (estado === 'vencido') return 'desistida';
+    if (estado === 'desistida' || estado === 'no_admitida') return estado;
+    if (esCierreInformativa(estado)) return 'producida';
     return 'pendiente_produccion';
   }
   return estado;
@@ -219,7 +216,10 @@ function incluyeEnFiltroPendienteProduccion(item: ControlPruebaItem): boolean {
     estado === 'exhibicion_parcial' ||
     estado === 'apercibimiento_en_contra' ||
     estado === 'postpuesta_juez' ||
-    estado === 'audiencia_fijada'
+    estado === 'audiencia_fijada' ||
+    estado === 'diligenciado' ||
+    estado === 'librado' ||
+    estado === 'contestacion_parcial'
   );
 }
 

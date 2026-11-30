@@ -25,6 +25,28 @@ export function esCierrePrueba(estado: string): estado is EstadoCierrePrueba {
   return (ESTADOS_CIERRE_PRUEBA as readonly string[]).includes(estado);
 }
 
+/**
+ * Cierre de informativa / oficio como medio de prueba.
+ * Diligenciado no cierra: el oficio se diligenció, falta contestación.
+ * Cierra solo contestación completa (producida / contestado / cumplido legacy),
+ * desistida o a valoración judicial.
+ */
+export function esCierreInformativa(estado: string): boolean {
+  return (
+    estado === 'producida' ||
+    estado === 'contestado' ||
+    estado === 'cumplido' ||
+    estado === 'valoracion_judicial' ||
+    estado === 'desistida' ||
+    estado === 'no_admitida'
+  );
+}
+
+/** Oficio/informativa que todavía no es prueba producida, a valoración o desistida. */
+export function oficioPendienteDeProduccion(estado: string): boolean {
+  return !esCierreInformativa(estado);
+}
+
 export { madreEstaCerrada, esHijoDeMadreCerrada } from '@/lib/control-prueba-visibilidad';
 
 /** Cuenta en el progreso «producida» del expediente (sin confundirse con producida real). */

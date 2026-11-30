@@ -80,6 +80,7 @@ import {
   consolidarInformativasAutenticidadImport,
 } from '@/lib/control-prueba-documental-autenticidad-consolidate';
 import { migrarCedulasEmbebidas } from '@/lib/control-prueba-subprocesos';
+import { usaFlujoOficio } from '@/lib/control-prueba-oficio';
 import { normalizarNombreTercero } from '@/lib/control-prueba-terceros';
 import {
   CEDULA_NOTIF_ESTADO_STYLE,
@@ -470,7 +471,19 @@ export function itemPendienteDeControl(item: ControlPruebaItem): boolean {
     if (usaEstadosComunicacionEspeciales(item)) {
       return !estadosTerminalesComunicacion(item).includes(String(item.estado));
     }
-    const terminales = ['cumplido', 'diligenciado', 'notificada', 'librada_notificada', 'resultado_negativo'];
+    if (usaFlujoOficio(item)) {
+      const cerrados = [
+        'cumplido',
+        'contestado',
+        'producida',
+        'no_contestado',
+        'contestacion_parcial',
+        'valoracion_judicial',
+        'desistida',
+      ];
+      return !cerrados.includes(String(item.estado));
+    }
+    const terminales = ['cumplido', 'notificada', 'librada_notificada', 'resultado_negativo'];
     return !terminales.includes(String(item.estado));
   }
   if (cat === 'audiencia' && !esAudienciaOfrecida(item)) {
@@ -493,13 +506,47 @@ const ESTADOS_PRUEBA_ABIERTOS_EN_PEND_PRODUCCION = new Set([
   'exhibicion_parcial',
   'apercibimiento_en_contra',
   'autenticidad_impugnada',
+  'diligenciado',
+  'librado',
+  'contestacion_parcial',
 ]);
+
+const ESTADOS_PRUEBA_CERRADA_EN_FILTRO = [
+  'producida',
+  'valoracion_judicial',
+  'cumplido',
+  'desistida',
+  'no_admitida',
+] as const;
+
+function pruebaEstaCerradaEnFiltro(estado: string): boolean {
+  return (ESTADOS_PRUEBA_CERRADA_EN_FILTRO as readonly string[]).includes(estado);
+}
+
+/**
+ * Oficio diligenciado / librado sigue en Pend. producción aunque la prueba madre
+ * ya esté producida. No entra en el filtro Producida hasta contestación completa,
+ * valoración judicial o desistimiento.
+ */
+function oficioPendienteEnFiltroProduccion(item: ControlPruebaItem, filtro: string): boolean {
+  return filtro === 'pendiente_produccion' && usaFlujoOficio(item) && itemPendienteDeControl(item);
+}
 
 /** Filtro de estado del header: prueba ofrecida + comunicaciones/audiencias pendientes. */
 export function pasaFiltroEstadoProduccion(item: ControlPruebaItem, filtro: string): boolean {
   if (filtro === 'all') return true;
   if (filtro === 'audiencia_fijada') {
     return itemVisibleConFiltroEstado(item, filtro);
+  }
+  if (usaFlujoOficio(item) && !usaEstadosProduccionPrueba(item)) {
+    if (filtro === 'pendiente_produccion') return itemPendienteDeControl(item);
+    if (filtro === 'valoracion_judicial' || filtro === 'desistida') {
+      return String(item.estado) === filtro;
+    }
+    if (filtro === 'producida') {
+      return estadoAgregadoPruebaChip(item) === 'producida';
+    }
+    return false;
   }
   if (usaEstadosProduccionPrueba(item)) {
     if (itemVisibleConFiltroEstado(item, filtro)) return true;
@@ -562,15 +609,12 @@ export function completarArbolFiltroEstado(
   }
 
   // Sacá hijos cuya prueba ofrecida ya no entra en este filtro (ej. cédula de una Producida).
+  // Oficios diligenciados siguen en Pend. producción aunque la madre ya esté producida.
   let working = list.filter((item) => {
     const prueba = pruebaOfrecidaAncestro(item);
     if (!prueba) return true;
-    if (
-      ['producida', 'valoracion_judicial', 'cumplido', 'desistida', 'no_admitida'].includes(
-        String(prueba.estado),
-      )
-    ) {
-      return false;
+    if (pruebaEstaCerradaEnFiltro(String(prueba.estado))) {
+      return oficioPendienteEnFiltroProduccion(item, filtro);
     }
     return pasaFiltroEstadoProduccion(prueba, filtro);
   });
@@ -599,23 +643,14 @@ export function completarArbolFiltroEstado(
       const padreId = padreIdDeItem(item);
       if (!padreId || !ids.has(padreId)) continue;
       const padre = byId.get(padreId);
-      if (
-        padre &&
-        ['producida', 'valoracion_judicial', 'cumplido', 'desistida', 'no_admitida'].includes(
-          String(padre.estado),
-        )
-      ) {
-        continue;
-      }
-      const prueba = pruebaOfrecidaAncestro(item);
-      if (prueba && !pasaFiltroEstadoProduccion(prueba, filtro)) continue;
-      if (
-        prueba &&
-        ['producida', 'valoracion_judicial', 'cumplido', 'desistida', 'no_admitida'].includes(
-          String(prueba.estado),
-        )
-      ) {
-        continue;
+      if (padre && pruebaEstaCerradaEnFiltro(String(padre.estado))) {
+        if (!oficioPendienteEnFiltroProduccion(item, filtro)) continue;
+      } else {
+        const prueba = pruebaOfrecidaAncestro(item);
+        if (prueba && !pasaFiltroEstadoProduccion(prueba, filtro)) continue;
+        if (prueba && pruebaEstaCerradaEnFiltro(String(prueba.estado))) {
+          if (!oficioPendienteEnFiltroProduccion(item, filtro)) continue;
+        }
       }
       working.push(item);
       ids.add(item.id);
