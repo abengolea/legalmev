@@ -17,7 +17,8 @@ import type {
   RepresentacionCaso,
 } from '@/lib/audiencia-session-types';
 import { EMPTY_REPRESENTACION, mergePreguntasATodos, migrateSessionRepreguntas, normalizeAudienciaAnalysis, normalizeRepreguntas, splitRepreguntas } from '@/lib/audiencia-session-types';
-import type { RepreguntaItem } from '@/lib/audiencia-session-types';
+import { mergeImportedPreguntas } from '@/lib/audiencia-preguntas-from-doc';
+import type { DestinatarioPregunta, RepreguntaItem } from '@/lib/audiencia-session-types';
 import type { AudienciaCopilotLimits } from '@/lib/audiencia-copilot-limits';
 import {
   esFueroPenal,
@@ -37,6 +38,7 @@ import {
 } from '@/lib/ai-token-usage';
 import { EditablePreguntasList } from '@/components/admin/EditablePreguntasList';
 import { EditableRepreguntasList } from '@/components/admin/EditableRepreguntasList';
+import { ImportPreguntasAbogado } from '@/components/admin/ImportPreguntasAbogado';
 import {
   AudienciaCopilotUpgradeDialog,
   type AudienciaCopilotUpgradeReason,
@@ -1112,6 +1114,37 @@ export function AudienciaCopilot() {
       });
     },
     [testigoActivoId]
+  );
+
+  const importarPreguntasAbogado = useCallback(
+    (preguntas: string[], destinatario: DestinatarioPregunta) => {
+      if (destinatario === 'todos') {
+        const { merged, added } = mergeImportedPreguntas(preguntasATodos, preguntas, 'todos');
+        setPreguntasATodos(merged);
+        toast({
+          title: added > 0 ? `Se cargaron ${added} pregunta(s)` : 'Esas preguntas ya estaban',
+          description: 'Quedaron como «A todos». La IA puede sugerir otras.',
+        });
+        return;
+      }
+      if (!testigoActivoId) return;
+      const { merged, added } = mergeImportedPreguntas(analysis.repreguntas, preguntas, 'testigo');
+      patchAnalysis({ repreguntas: merged });
+      toast({
+        title: added > 0 ? `Se cargaron ${added} pregunta(s)` : 'Esas preguntas ya estaban',
+        description: `Quedaron en el cuestionario de ${
+          testigoActivo?.nombre ?? 'este declarante'
+        }. La IA puede sugerir otras.`,
+      });
+    },
+    [
+      analysis.repreguntas,
+      patchAnalysis,
+      preguntasATodos,
+      testigoActivo?.nombre,
+      testigoActivoId,
+      toast,
+    ]
   );
 
   const validarAntesDeAnalizar = useCallback((): boolean => {
@@ -2236,7 +2269,7 @@ export function AudienciaCopilot() {
                               Preguntas a realizar ({analysis.repreguntas.length})
                             </p>
                             <p className="text-[11px] text-muted-foreground">
-                              Cargadas por la IA. Tocá una para usarla en el recuadro de pregunta.
+                              Del abogado o de la IA. Tocá una para usarla en el recuadro de pregunta.
                             </p>
                             {analysis.repreguntas.map((item, i) => (
                               <button
@@ -2251,7 +2284,8 @@ export function AudienciaCopilot() {
                           </div>
                         ) : (
                           <p className="text-sm text-muted-foreground">
-                            Sin preguntas cargadas aún. Actualizá con contexto extra en el paso 1.
+                            Sin preguntas cargadas aún. Subí el cuestionario del abogado o actualizá
+                            con contexto extra en el paso 1.
                           </p>
                         )
                       ) : (
@@ -2353,13 +2387,24 @@ export function AudienciaCopilot() {
                   )}
                 </CardTitle>
                 <CardDescription>
-                  Preguntas sugeridas y alertas del declarante activo. Se arman al actualizar con
-                  contexto extra o al anotar preguntas en audiencia.
+                  Cargá el cuestionario que ya armaste (PDF o texto). La IA puede sumar otras
+                  sugerencias al actualizar el contexto o al anotar respuestas en audiencia.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
                   <p className="text-xs font-semibold mb-2 text-primary">Preguntas sugeridas ahora</p>
+                  {canEditSession && (
+                    <div className="mb-3">
+                      <ImportPreguntasAbogado
+                        sessionId={sessionId}
+                        disabled={!canEditSession || isLoading}
+                        hasTestigoActivo={!!testigoActivo}
+                        ensureConsent={ensureConsent}
+                        onExtracted={importarPreguntasAbogado}
+                      />
+                    </div>
+                  )}
                   {!testigoActivo && preguntasATodos.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                       Seleccioná un declarante para gestionar preguntas al testigo.
@@ -2376,7 +2421,7 @@ export function AudienciaCopilot() {
                       }}
                       itemClassName="border-primary/30 bg-primary/5"
                       addPlaceholder="Agregar pregunta manual..."
-                      emptyMessage="Sin preguntas aún. Actualizá con contexto extra en el paso 1 para que la IA las cargue, o agregá una acá."
+                      emptyMessage="Sin preguntas aún. Cargá el cuestionario del abogado, agregá una acá o pedile sugerencias a la IA."
                     />
                   )}
                   {preguntasATodos.length > 0 && (

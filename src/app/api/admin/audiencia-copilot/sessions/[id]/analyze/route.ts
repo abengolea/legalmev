@@ -15,6 +15,7 @@ import {
   TRIAL_COPILOT_LIMITS,
 } from '@/lib/audiencia-copilot-limits';
 import { redactSensitiveIdentifiers } from '@/lib/redact-identifiers';
+import { googleGenAiErrorJson } from '@/lib/google-genai-error';
 
 const COLLECTION = 'audiencia_sessions';
 const MAX_TEXTO_ANALISIS = 120_000;
@@ -129,8 +130,6 @@ export async function POST(
     });
   } catch (err) {
     console.error('[audiencia-copilot/sessions/analyze]', err);
-    const message = err instanceof Error ? err.message : 'Error interno';
-    const status = message.includes('GOOGLE_GENAI_API_KEY') ? 503 : 500;
-    return NextResponse.json({ ok: false, error: message }, { status });
+    return googleGenAiErrorJson(err);
   }
 }

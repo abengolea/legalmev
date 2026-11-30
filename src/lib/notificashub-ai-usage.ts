@@ -13,6 +13,17 @@ export async function reportAiUsageToHub(opts: {
   feature?: string;
 }): Promise<void> {
   if (opts.inputTokens === 0 && opts.outputTokens === 0) return;
+  if (opts.provider === 'gemini') {
+    void import('@/lib/gemini-credit-ledger')
+      .then((m) => {
+        m.recordGeminiSpendBestEffort({
+          inputTokens: opts.inputTokens,
+          outputTokens: opts.outputTokens,
+          totalTokens: opts.inputTokens + opts.outputTokens,
+        });
+      })
+      .catch(() => {});
+  }
   const hubUrl = process.env.NOTIFICASHUB_URL?.trim();
   const secret =
     process.env.HUB_AI_USAGE_SECRET?.trim() ||

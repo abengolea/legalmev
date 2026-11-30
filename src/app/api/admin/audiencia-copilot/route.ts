@@ -15,6 +15,7 @@ import {
 import { GEMINI_MODEL_ID } from '@/lib/gemini-model';
 import { normalizeTokenUsage, sumTokenUsage } from '@/lib/ai-token-usage';
 import { redactSensitiveIdentifiers } from '@/lib/redact-identifiers';
+import { googleGenAiErrorJson } from '@/lib/google-genai-error';
 
 export async function GET(request: NextRequest) {
   try {
@@ -144,8 +145,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     console.error('[audiencia-copilot]', err);
-    const message = err instanceof Error ? err.message : 'Error interno';
-    const status = message.includes('GOOGLE_GENAI_API_KEY') ? 503 : 500;
-    return NextResponse.json({ ok: false, error: message }, { status });
+    return googleGenAiErrorJson(err);
   }
 }

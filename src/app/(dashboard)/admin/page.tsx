@@ -28,12 +28,14 @@ import {
 } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Cpu, Database, Users, XCircle, FileText, MessageSquare, Bot, Send, PlusCircle, Zap, CreditCard, BarChart3, Building2, Upload, AlertTriangle, Receipt, Link2, UserPlus, LayoutDashboard, TrendingUp, DollarSign, FileOutput, ArrowRight, Settings, Mail, MoreHorizontal, Ban, Unlock, RefreshCw, History, StickyNote, Gavel, Search, FileSearch, Minus, Plus, Briefcase } from 'lucide-react';
+import { Cpu, Database, Users, XCircle, FileText, MessageSquare, Bot, Send, PlusCircle, Zap, CreditCard, BarChart3, Building2, Upload, AlertTriangle, Receipt, Link2, UserPlus, LayoutDashboard, TrendingUp, DollarSign, FileOutput, ArrowRight, Settings, Mail, MoreHorizontal, Ban, Unlock, RefreshCw, History, StickyNote, Gavel, Search, FileSearch, Minus, Plus, Briefcase, Coins } from 'lucide-react';
 import { AudienciaCopilotAdminReport } from '@/components/admin/AudienciaCopilotAdminReport';
 import { CopilotoAnnouncementEmailCard } from '@/components/admin/CopilotoAnnouncementEmailCard';
 import { InviteEmailsCard } from '@/components/admin/InviteEmailsCard';
 import { ControlPruebaAdminReport } from '@/components/admin/ControlPruebaAdminReport';
 import { EstudiosManagement } from '@/components/admin/EstudiosManagement';
+import { GeminiCreditsCard } from '@/components/admin/GeminiCreditsCard';
+import { GeminiCreditBanner } from '@/components/admin/GeminiCreditBanner';
 import {
   AUDIENCIA_COPILOT_TRIAL_SESSIONS,
   type AudienciaCopilotTrial,
@@ -2459,7 +2461,7 @@ function AdminDashboard() {
 
 const BASE_TABS = ['dashboard', 'users', 'estudios', 'colegios', 'stats', 'audiencias', 'pruebas', 'payments', 'config'] as const;
 const VALID_COLEGIO_SUB = ['convenios', 'responsables'] as const;
-const VALID_CONFIG_TABS = ['payments', 'email', 'system', 'logs', 'ai-test'] as const;
+const VALID_CONFIG_TABS = ['payments', 'email', 'ia', 'system', 'logs', 'ai-test'] as const;
 
 function AdminTabsScroll({ children }: { children: ReactNode }) {
   return (
@@ -2524,6 +2526,7 @@ function ConfigTabs() {
         <AdminTabsList className="mb-4">
           <AdminTabTrigger value="payments"><CreditCard className="h-4 w-4 shrink-0"/> Pagos</AdminTabTrigger>
           <AdminTabTrigger value="email"><Mail className="h-4 w-4 shrink-0"/> Email</AdminTabTrigger>
+          <AdminTabTrigger value="ia"><Coins className="h-4 w-4 shrink-0"/> IA</AdminTabTrigger>
           <AdminTabTrigger value="system"><Cpu className="h-4 w-4 shrink-0"/> Sistema</AdminTabTrigger>
           <AdminTabTrigger value="logs"><FileText className="h-4 w-4 shrink-0"/> Registros</AdminTabTrigger>
           <AdminTabTrigger value="ai-test"><Bot className="h-4 w-4 shrink-0"/> Test IA</AdminTabTrigger>
@@ -2539,6 +2542,10 @@ function ConfigTabs() {
           <InviteEmailsCard />
           <ResendTestCard />
         </div>
+      </TabsContent>
+
+      <TabsContent value="ia">
+        <GeminiCreditsCard />
       </TabsContent>
 
       <TabsContent value="system">
@@ -2662,6 +2669,7 @@ export default function AdminPage() {
         <p className="text-muted-foreground text-sm sm:text-base">Gestiona usuarios, configuraciones y monitorea la salud del sistema.</p>
       </div>
 
+      <GeminiCreditBanner />
       <AdminTabs />
     </div>
   );

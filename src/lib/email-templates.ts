@@ -298,3 +298,37 @@ export function buildCopilotoAudienciaAnnouncementHtml(params: {
   `;
   return emailWrapper(emailHeader() + emailCard(content) + emailFooter());
 }
+
+export function buildGeminiCreditAlertEmailHtml(params: {
+  kind: 'low' | 'depleted';
+  remainingLabel: string;
+  thresholdLabel: string;
+  adminUrl: string;
+}): string {
+  const isDepleted = params.kind === 'depleted';
+  const title = isDepleted
+    ? 'Se agotaron los créditos de Gemini'
+    : `Quedan ${escapeHtml(params.remainingLabel)} de créditos Gemini`;
+  const body = isDepleted
+    ? 'Google rechazó una llamada de IA (402). Recargá créditos en AI Studio para que el copiloto y Control de prueba vuelvan a funcionar.'
+    : `El saldo estimado de Gemini bajó a ${escapeHtml(params.remainingLabel)} (aviso a ${escapeHtml(params.thresholdLabel)}). Recargá en AI Studio antes de que se corte el servicio.`;
+
+  const content = `
+    <p style="margin:0 0 16px;font-size:16px;">Hola,</p>
+    <p style="margin:0 0 16px;font-weight:600;color:#2A6A78;">${title}</p>
+    <p style="margin:0 0 24px;">${body}</p>
+    <div style="margin:0 0 24px;padding:16px 18px;background:#fffbeb;border-radius:8px;border-left:4px solid #d97706;">
+      <p style="margin:0;font-size:14px;color:#78350f;line-height:1.7;">
+        El saldo es una estimación a partir del uso de LegalMev. Después de recargar, actualizá el
+        saldo en Admin → Config → IA.
+      </p>
+    </div>
+    ${ctaButton(params.adminUrl, 'Abrir configuración de IA')}
+    <p style="margin:0;font-size:14px;color:#6b7280;">
+      También podés recargar en
+      <a href="https://aistudio.google.com/" style="color:#2A6A78;">Google AI Studio</a>.
+    </p>
+    <p style="margin:24px 0 0;font-size:14px;color:#9ca3af;">— El equipo de LegalMev</p>
+  `;
+  return emailWrapper(emailHeader() + emailCard(content) + emailFooter());
+}

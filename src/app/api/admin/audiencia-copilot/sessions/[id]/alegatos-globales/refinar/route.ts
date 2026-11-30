@@ -17,6 +17,7 @@ import {
   formatTestimoniosAudienciaContexto,
   formatDocumentosAdicionalesContexto,
 } from '@/lib/audiencia-copilot-format';
+import { googleGenAiErrorJson } from '@/lib/google-genai-error';
 
 const COLLECTION = 'audiencia_sessions';
 
@@ -138,8 +139,6 @@ export async function POST(
     });
   } catch (err) {
     console.error('[audiencia-copilot/sessions/alegatos-globales/refinar]', err);
-    const message = err instanceof Error ? err.message : 'Error interno';
-    const status = message.includes('GOOGLE_GENAI_API_KEY') ? 503 : 500;
-    return NextResponse.json({ ok: false, error: message }, { status });
+    return googleGenAiErrorJson(err);
   }
 }

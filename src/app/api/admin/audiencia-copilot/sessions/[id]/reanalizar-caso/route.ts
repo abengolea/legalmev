@@ -3,6 +3,7 @@ import { getAdminDb } from '@/lib/firebase-admin';
 import { authorizeAudienciaCopilot } from '@/lib/audiencia-copilot-api-auth';
 import { assertAudienciaSessionAccess } from '@/lib/audiencia-session-access';
 import { requireGoogleGenAiApiKey } from '@/lib/google-ai-key';
+import { googleGenAiErrorJson } from '@/lib/google-genai-error';
 import { GEMINI_MODEL_ID } from '@/lib/gemini-model';
 import { normalizeTokenUsage, sumTokenUsage } from '@/lib/ai-token-usage';
 import { analyzeExpediente, type ExpedienteAnalysisOutput } from '@/ai/flows/audiencia-expediente-analysis';
@@ -349,8 +350,6 @@ export async function POST(
     });
   } catch (err) {
     console.error('[audiencia-copilot/sessions/reanalizar-caso]', err);
-    const message = err instanceof Error ? err.message : 'Error interno';
-    const status = message.includes('GOOGLE_GENAI_API_KEY') ? 503 : 500;
-    return NextResponse.json({ ok: false, error: message }, { status });
+    return googleGenAiErrorJson(err);
   }
 }

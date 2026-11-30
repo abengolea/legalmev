@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
     '/api/admin/control-prueba/extract-pdf': PDF_TRACE_PACKAGES,
     '/api/admin/audiencia-copilot/load-expediente': PDF_TRACE_PACKAGES,
     '/api/admin/audiencia-copilot/sessions/[id]/documentos-adicionales': PDF_TRACE_PACKAGES,
+    '/api/admin/audiencia-copilot/sessions/[id]/import-preguntas': PDF_TRACE_PACKAGES,
   },
   // App Hosting / `next build`: errores de lint/TS legacy; corregir aparte.
   eslint: { ignoreDuringBuilds: true },
