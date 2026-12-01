@@ -23,7 +23,12 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Share2, Trash2 } from 'lucide-react';
-import type { ShareRole, SharedCollaborator } from '@/lib/resource-sharing';
+import {
+  collaboratorKey,
+  isPendingCollaborator,
+  type ShareRole,
+  type SharedCollaborator,
+} from '@/lib/resource-sharing';
 
 type Props = {
   open: boolean;
@@ -104,6 +109,8 @@ export function ShareResourceDialog({
         sharedWith?: SharedCollaborator[];
         emailSent?: boolean;
         emailError?: string | null;
+        invitedToRegister?: boolean;
+        pending?: boolean;
       }>(res);
       if (!res.ok || !json.ok) {
         setError(json.error || 'No se pudo compartir');
@@ -113,7 +120,21 @@ export function ShareResourceDialog({
       setSharedWith(next);
       onSharedWithChange?.(next);
       setEmail('');
-      if (json.emailSent) {
+      if (json.invitedToRegister || json.pending) {
+        if (json.emailSent) {
+          setInfo(
+            'Todavía no tiene cuenta. Le enviamos un email invitándolo a registrarse. Cuando se registre, va a ver este recurso.',
+          );
+        } else if (json.emailError) {
+          setInfo(
+            `Quedó pendiente de registro, pero el email no se envió: ${json.emailError}`,
+          );
+        } else {
+          setInfo(
+            'Quedó pendiente. Cuando esa persona se registre en LegalMev, va a ver este recurso.',
+          );
+        }
+      } else if (json.emailSent) {
         setInfo('Compartido. Se envió un email de aviso.');
       } else if (json.emailError) {
         setInfo(`Compartido, pero el email no se envió: ${json.emailError}`);
@@ -127,14 +148,18 @@ export function ShareResourceDialog({
     }
   };
 
-  const handleRoleChange = async (uid: string, nextRole: ShareRole) => {
+  const handleRoleChange = async (collaborator: SharedCollaborator, nextRole: ShareRole) => {
     setError(null);
     try {
       const headers = await authHeaders();
       const res = await fetch(shareApiPath, {
         method: 'PATCH',
         headers,
-        body: JSON.stringify({ uid, role: nextRole }),
+        body: JSON.stringify({
+          uid: collaborator.uid || undefined,
+          email: collaborator.email,
+          role: nextRole,
+        }),
       });
       const json = await safeResJson<{ ok?: boolean; error?: string; sharedWith?: SharedCollaborator[] }>(res);
       if (!res.ok || !json.ok) {
@@ -149,11 +174,14 @@ export function ShareResourceDialog({
     }
   };
 
-  const handleRevoke = async (uid: string) => {
+  const handleRevoke = async (collaborator: SharedCollaborator) => {
     setError(null);
     try {
       const headers = await authHeaders();
-      const res = await fetch(`${shareApiPath}?uid=${encodeURIComponent(uid)}`, {
+      const params = new URLSearchParams();
+      if (collaborator.uid) params.set('uid', collaborator.uid);
+      params.set('email', collaborator.email);
+      const res = await fetch(`${shareApiPath}?${params.toString()}`, {
         method: 'DELETE',
         headers,
       });
@@ -170,6 +198,8 @@ export function ShareResourceDialog({
     }
   };
 
+  const pendingCount = sharedWith.filter(isPendingCollaborator).length;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -178,9 +208,9 @@ export function ShareResourceDialog({
             <Share2 className="h-4 w-4 text-primary" />
             Compartir {resourceKindLabel}
           </DialogTitle>
-          <DialogDescription className="line-clamp-2">
-            {resourceTitle || 'Sin título'}. Solo usuarios registrados en LegalMev. El destinatario podrá ver o
-            editar según el permiso.
+          <DialogDescription>
+            {resourceTitle || 'Sin título'}. Ingresá el email de un colega. Si ya está en LegalMev, entra de
+            inmediato. Si no, le enviamos un mail invitándolo a registrarse.
           </DialogDescription>
         </DialogHeader>
 
@@ -242,17 +272,22 @@ export function ShareResourceDialog({
               <ul className="space-y-2">
                 {sharedWith.map((c) => (
                   <li
-                    key={c.uid}
+                    key={collaboratorKey(c)}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{c.name}</p>
                       <p className="truncate text-xs text-muted-foreground">{c.email}</p>
+                      {isPendingCollaborator(c) && (
+                        <Badge variant="outline" className="mt-1 font-normal text-amber-800">
+                          Pendiente de registro
+                        </Badge>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <Select
                         value={c.role}
-                        onValueChange={(v) => void handleRoleChange(c.uid, v as ShareRole)}
+                        onValueChange={(v) => void handleRoleChange(c, v as ShareRole)}
                       >
                         <SelectTrigger className="h-8 w-[120px]">
                           <SelectValue />
@@ -268,7 +303,7 @@ export function ShareResourceDialog({
                         size="icon"
                         className="h-8 w-8 text-destructive"
                         title="Quitar acceso"
-                        onClick={() => void handleRevoke(c.uid)}
+                        onClick={() => void handleRevoke(c)}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -278,13 +313,18 @@ export function ShareResourceDialog({
               </ul>
             )}
             {sharedWith.length > 0 && (
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 flex flex-wrap gap-2">
                 <Badge variant="secondary" className="font-normal">
                   {sharedWith.filter((c) => c.role === 'view').length} ver
                 </Badge>
                 <Badge variant="secondary" className="font-normal">
                   {sharedWith.filter((c) => c.role === 'edit').length} editar
                 </Badge>
+                {pendingCount > 0 && (
+                  <Badge variant="outline" className="font-normal">
+                    {pendingCount} pendiente{pendingCount === 1 ? '' : 's'}
+                  </Badge>
+                )}
               </div>
             )}
           </div>

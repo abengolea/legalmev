@@ -2357,7 +2357,7 @@ export function ControlPruebaPanel() {
                           variant="outline"
                           size="sm"
                           onClick={() => setShareOpen(true)}
-                          title="Compartir con otro usuario de LegalMev"
+                          title="Compartir con un colega. Si no tiene cuenta, le enviamos una invitación."
                         >
                           <Share2 className="mr-1.5 h-3.5 w-3.5" />
                           Compartir
@@ -3069,7 +3069,9 @@ export function ControlPruebaPanel() {
                   ? {
                       ...e,
                       sharedWith,
-                      sharedWithUids: sharedWith.map((c) => c.uid),
+                      sharedWithUids: sharedWith
+                        .map((c) => c.uid)
+                        .filter((u): u is string => typeof u === 'string' && !!u),
                     }
                   : e,
               ),

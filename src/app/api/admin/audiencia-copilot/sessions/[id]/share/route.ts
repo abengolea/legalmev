@@ -2,27 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb } from '@/lib/firebase-admin';
 import { authorizeAudienciaCopilot } from '@/lib/audiencia-copilot-api-auth';
 import { assertAudienciaSessionAccess } from '@/lib/audiencia-session-access';
-import { findRegisteredUserByEmail } from '@/lib/notificas-integration';
 import { normalizeEmail } from '@/lib/platform-admin';
 import {
+  findCollaborator,
   isShareRole,
   normalizeSharedWith,
-  removeCollaborator,
-  sharedWithUidsFrom,
+  removeCollaboratorMatch,
+  shareIndexFields,
   upsertCollaborator,
   type ShareRole,
-  type SharedCollaborator,
 } from '@/lib/resource-sharing';
-import { sendResourceShareNotification } from '@/lib/share-notification-email';
+import { applyShareByEmail, sharerDisplayName } from '@/lib/resource-share-apply';
 
 type RouteContext = { params: Promise<{ id: string }> };
-
-function sharerDisplayName(userData: Record<string, unknown>): string {
-  const name = typeof userData.name === 'string' ? userData.name.trim() : '';
-  if (name) return name;
-  const email = typeof userData.email === 'string' ? userData.email.trim() : '';
-  return email || 'Un usuario de LegalMev';
-}
 
 /** GET — lista colaboradores (solo dueño). */
 export async function GET(request: NextRequest, context: RouteContext) {
@@ -49,7 +41,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   }
 }
 
-/** POST — compartir con email de usuario registrado (solo dueño). */
+/** POST — compartir con email. Si no está registrado, queda pendiente y se envía invitación. */
 export async function POST(request: NextRequest, context: RouteContext) {
   try {
     const auth = await authorizeAudienciaCopilot(request);
@@ -57,12 +49,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const { id } = await context.params;
     const body = (await request.json()) as { email?: string; role?: string };
-    const email = normalizeEmail(body.email ?? '');
     const role: ShareRole = isShareRole(body.role) ? body.role : 'view';
-
-    if (!email || !email.includes('@')) {
-      return NextResponse.json({ ok: false, error: 'Ingresá un email válido' }, { status: 400 });
-    }
 
     const adminDb = getAdminDb();
     const owned = await assertAudienciaSessionAccess(adminDb, id, auth.uid, 'owner');
@@ -70,68 +57,35 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ ok: false, error: owned.error }, { status: owned.status });
     }
 
-    const ownerEmail = normalizeEmail(String(auth.userData.email ?? ''));
-    if (email === ownerEmail) {
-      return NextResponse.json(
-        { ok: false, error: 'No podés compartirte el recurso a vos mismo' },
-        { status: 400 },
-      );
-    }
-
-    const target = await findRegisteredUserByEmail(email);
-    if (!target) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            'No hay un usuario registrado con ese email. Revisá el correo o pedile que se registre en LegalMev.',
-          code: 'USER_NOT_FOUND',
-        },
-        { status: 404 },
-      );
-    }
-
-    if (target.uid === auth.uid) {
-      return NextResponse.json(
-        { ok: false, error: 'No podés compartirte el recurso a vos mismo' },
-        { status: 400 },
-      );
-    }
-
-    const now = new Date().toISOString();
-    const existing = normalizeSharedWith(owned.data.sharedWith);
-    const collab: SharedCollaborator = {
-      uid: target.uid,
-      email,
-      name: target.name,
+    const result = await applyShareByEmail({
+      ownerUid: auth.uid,
+      ownerEmail: String(auth.userData.email ?? ''),
+      ownerName: sharerDisplayName(auth.userData),
+      targetEmail: body.email ?? '',
       role,
-      sharedAt: existing.find((c) => c.uid === target.uid)?.sharedAt ?? now,
-      sharedBy: auth.uid,
-    };
-    const sharedWith = upsertCollaborator(existing, collab);
-
-    await owned.ref.update({
-      sharedWith,
-      sharedWithUids: sharedWithUidsFrom(sharedWith),
-      updatedAt: now,
-    });
-
-    const emailResult = await sendResourceShareNotification({
-      toEmail: email,
-      recipientName: target.name,
-      sharerName: sharerDisplayName(auth.userData),
-      kind: 'copiloto-audiencias',
+      existingSharedWith: owned.data.sharedWith,
       resourceId: id,
       resourceTitle: String(owned.data.titulo ?? 'Audiencia'),
-      role,
+      kind: 'copiloto-audiencias',
+    });
+
+    if (!result.ok) {
+      return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+    }
+
+    await owned.ref.update({
+      ...shareIndexFields(result.sharedWith),
+      updatedAt: new Date().toISOString(),
     });
 
     return NextResponse.json({
       ok: true,
-      sharedWith,
-      collaborator: collab,
-      emailSent: emailResult.sent,
-      emailError: emailResult.error ?? null,
+      sharedWith: result.sharedWith,
+      collaborator: result.collaborator,
+      pending: result.pending,
+      invitedToRegister: result.pending,
+      emailSent: result.emailSent,
+      emailError: result.emailError,
       myAccess: 'owner' as const,
     });
   } catch (err) {
@@ -149,11 +103,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (auth instanceof NextResponse) return auth;
 
     const { id } = await context.params;
-    const body = (await request.json()) as { uid?: string; role?: string };
+    const body = (await request.json()) as { uid?: string; email?: string; role?: string };
     const targetUid = typeof body.uid === 'string' ? body.uid.trim() : '';
-    if (!targetUid || !isShareRole(body.role)) {
+    const targetEmail = normalizeEmail(body.email ?? '');
+    if ((!targetUid && !targetEmail) || !isShareRole(body.role)) {
       return NextResponse.json(
-        { ok: false, error: 'uid y role (view|edit) son obligatorios' },
+        { ok: false, error: 'Indicá el colaborador (uid o email) y el rol (view|edit)' },
         { status: 400 },
       );
     }
@@ -165,15 +120,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const existing = normalizeSharedWith(owned.data.sharedWith);
-    const current = existing.find((c) => c.uid === targetUid);
+    const current = findCollaborator(existing, { uid: targetUid, email: targetEmail });
     if (!current) {
       return NextResponse.json({ ok: false, error: 'Colaborador no encontrado' }, { status: 404 });
     }
 
     const sharedWith = upsertCollaborator(existing, { ...current, role: body.role });
     await owned.ref.update({
-      sharedWith,
-      sharedWithUids: sharedWithUidsFrom(sharedWith),
+      ...shareIndexFields(sharedWith),
       updatedAt: new Date().toISOString(),
     });
 
@@ -186,16 +140,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 }
 
-/** DELETE — revocar (?uid=) (solo dueño). */
+/** DELETE — revocar (?uid= y/o ?email=) (solo dueño). */
 export async function DELETE(request: NextRequest, context: RouteContext) {
   try {
     const auth = await authorizeAudienciaCopilot(request);
     if (auth instanceof NextResponse) return auth;
 
     const { id } = await context.params;
-    const targetUid = new URL(request.url).searchParams.get('uid')?.trim() ?? '';
-    if (!targetUid) {
-      return NextResponse.json({ ok: false, error: 'Falta uid del colaborador' }, { status: 400 });
+    const search = new URL(request.url).searchParams;
+    const targetUid = search.get('uid')?.trim() ?? '';
+    const targetEmail = normalizeEmail(search.get('email') ?? '');
+    if (!targetUid && !targetEmail) {
+      return NextResponse.json({ ok: false, error: 'Falta uid o email del colaborador' }, { status: 400 });
     }
 
     const adminDb = getAdminDb();
@@ -204,10 +160,12 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ ok: false, error: owned.error }, { status: owned.status });
     }
 
-    const sharedWith = removeCollaborator(normalizeSharedWith(owned.data.sharedWith), targetUid);
+    const sharedWith = removeCollaboratorMatch(normalizeSharedWith(owned.data.sharedWith), {
+      uid: targetUid,
+      email: targetEmail,
+    });
     await owned.ref.update({
-      sharedWith,
-      sharedWithUids: sharedWithUidsFrom(sharedWith),
+      ...shareIndexFields(sharedWith),
       updatedAt: new Date().toISOString(),
     });
 

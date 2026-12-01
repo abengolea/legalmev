@@ -5,6 +5,7 @@ import { PDF_DOWNLOADS_UNLIMITED, lifetimePremiumUserFields } from '@/lib/pdf-do
 import { buildRegistrationControlPruebaTrial } from '@/lib/control-prueba-access';
 import { buildDefaultAudienciaCopilotTrial } from '@/lib/audiencia-copilot-access';
 import { linkEstudioForUser } from '@/lib/estudio';
+import { linkPendingResourceSharesForUser } from '@/lib/resource-share-apply';
 
 export type CheckColegioResult =
   | { ok: true; alreadyPremium: true; premiumSource?: string | null; colegioName?: string }
@@ -116,6 +117,15 @@ export async function checkColegioForUser(
     });
   } catch (err) {
     console.warn('[check-colegio] No se pudo vincular estudio', err);
+  }
+
+  try {
+    await linkPendingResourceSharesForUser(adminDb, uid, {
+      email: profile.email,
+      name: typeof userData.name === 'string' ? userData.name : null,
+    });
+  } catch (err) {
+    console.warn('[check-colegio] No se pudo vincular recursos compartidos', err);
   }
 
   const email = profile.email;

@@ -41,7 +41,16 @@ export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
 
   const prefilledEmail = searchParams.get('email') || '';
-  const isInvite = searchParams.get('invite') === 'colegio';
+  const inviteKind = searchParams.get('invite');
+  const isInvite = inviteKind === 'colegio';
+  const isShareInvite = inviteKind === 'share';
+  const shareKind = searchParams.get('kind');
+  const shareKindLabel =
+    shareKind === 'copiloto-audiencias'
+      ? 'un copiloto de audiencias'
+      : shareKind === 'control-prueba'
+        ? 'un control de prueba'
+        : 'un expediente o una audiencia';
 
   const form = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
@@ -152,7 +161,9 @@ export default function RegisterPage() {
             <CardDescription>
               {isInvite
                 ? 'Completá tus datos para crear tu cuenta como responsable de colegio.'
-                : SUPPORTED_PORTALS_REGISTER}
+                : isShareInvite
+                  ? `Te compartieron ${shareKindLabel} en LegalMev. Creá tu cuenta gratis para acceder y trabajar juntos.`
+                  : SUPPORTED_PORTALS_REGISTER}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -193,7 +204,12 @@ export default function RegisterPage() {
                     <FormItem>
                       <FormLabel>Email</FormLabel>
                       <FormControl>
-                        <Input type="email" placeholder="m@ejemplo.com" {...field} />
+                        <Input
+                          type="email"
+                          placeholder="m@ejemplo.com"
+                          readOnly={isShareInvite && !!prefilledEmail}
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

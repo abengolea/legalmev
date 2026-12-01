@@ -67,9 +67,13 @@ export function DashboardNav() {
             if (j?.ok && j.user) {
               setUserData(j.user);
               setIsColegioAdmin(!!j.user.isColegioAdmin);
-              setCanAccessCopilot(!!j.user.audienciaCopilot?.hasAccess);
+              setCanAccessCopilot(
+                !!j.user.audienciaCopilot?.hasAccess || !!j.user.audienciaCopilotSharedAccess,
+              );
               setCanUseControlPrueba(
-                !!j.user.canAccessControlPrueba || !!j.user.controlPrueba?.hasAccess,
+                !!j.user.canAccessControlPrueba ||
+                  !!j.user.controlPrueba?.hasAccess ||
+                  !!j.user.controlPruebaSharedAccess,
               );
             } else {
               setUserData(null);

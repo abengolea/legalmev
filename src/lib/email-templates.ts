@@ -251,6 +251,40 @@ export function buildResourceShareEmailHtml(params: {
   return emailWrapper(emailHeader() + emailCard(content) + emailFooter());
 }
 
+/** Invitación a registrarse cuando te comparten un recurso y todavía no tenés cuenta. */
+export function buildResourceShareInviteRegisterEmailHtml(params: {
+  sharerName: string;
+  resourceLabel: string;
+  resourceTitle: string;
+  role: 'view' | 'edit';
+  registerUrl: string;
+}): string {
+  const sharer = escapeHtml(params.sharerName.trim() || 'Un usuario de LegalMev');
+  const title = escapeHtml(params.resourceTitle.trim() || 'Sin título');
+  const label = escapeHtml(params.resourceLabel);
+  const roleText = params.role === 'edit' ? 'editar' : 'ver';
+
+  const content = `
+    <p style="margin:0 0 16px;font-size:16px;">Hola,</p>
+    <p style="margin:0 0 24px;">
+      <strong>${sharer}</strong> te compartió un <strong>${label}</strong> en LegalMev
+      con permiso para <strong>${roleText}</strong>, para que puedan trabajar juntos.
+    </p>
+    <div style="margin:0 0 24px;padding:16px 18px;background:#f0f7f8;border-radius:8px;border-left:4px solid #2A6A78;">
+      <p style="margin:0;font-size:15px;color:#374151;line-height:1.6;">
+        <strong style="color:#2A6A78;">${title}</strong>
+      </p>
+    </div>
+    <p style="margin:0 0 24px;">
+      Todavía no tenés cuenta. Creá una gratis con este email y, al ingresar, vas a ver el recurso compartido.
+    </p>
+    ${ctaButton(params.registerUrl, 'Crear mi cuenta gratis')}
+    <p style="margin:0;font-size:14px;color:#6b7280;">Si no esperabas este correo, podés ignorarlo.</p>
+    <p style="margin:24px 0 0;font-size:14px;color:#9ca3af;">— El equipo de LegalMev</p>
+  `;
+  return emailWrapper(emailHeader() + emailCard(content) + emailFooter());
+}
+
 export function buildCopilotoAudienciaAnnouncementHtml(params: {
   firstName?: string;
   copilotUrl?: string;
