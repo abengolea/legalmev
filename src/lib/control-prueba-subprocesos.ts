@@ -27,7 +27,9 @@ import {
   patchEstadoDocumentalEnPoder,
   requiereFlujoDocumentalEnPoder,
   intimacionDocumentalActiva,
+  esDocumentacionIncompleta,
 } from '@/lib/control-prueba-documental-poder';
+import { esCierrePrueba } from '@/lib/control-prueba-cierre';
 import { requiereFlujoAutenticidadDocumental } from '@/lib/control-prueba-documental-autenticidad';
 import {
   ensureDelegacionConstatacionJudicial,
@@ -39,6 +41,11 @@ import {
 } from '@/lib/control-prueba-constatacion-judicial';
 import type { CedulaNotifMedio } from '@/types/control-prueba';
 import { restarDiasHabiles } from '@/lib/control-prueba-plazos';
+import {
+  cedulaAudienciaPermiteSucesor,
+  esCedulaAudienciaIntentoCerrado,
+  esCedulaNotificacionAudiencia,
+} from '@/lib/control-prueba-cedula-notif';
 
 const DIAS_ANTES_AUDIENCIA_CEDULA = 10;
 const DIAS_ANTES_PLAZO_PRESENTACION_CEDULA = 5;
@@ -339,6 +346,7 @@ function actualizarPlazosCedulasActivas(items: ControlPruebaItem[], padre: Contr
 
   return items.map((i) => {
     if (i.vinculo?.parentItemId !== padre.id || i.vinculo.rol !== 'cedula_audiencia') return i;
+    if (esCedulaAudienciaIntentoCerrado(String(i.estado))) return i;
     const dest = i.diligencia?.destinatario ?? '';
     return {
       ...i,
@@ -351,6 +359,102 @@ function actualizarPlazosCedulasActivas(items: ControlPruebaItem[], padre: Contr
       },
     };
   });
+}
+
+function motivoCedulaSucesora(estadoOrigen: string): 'reiteracion' | 'nueva_fecha' {
+  return estadoOrigen === 'resultado_negativo' ? 'reiteracion' : 'nueva_fecha';
+}
+
+function patchCedulaConSucesor(origen: ControlPruebaItem, sucesorId: string): ControlPruebaItem {
+  return {
+    ...origen,
+    diligencia: {
+      ...origen.diligencia,
+      oficioSucesorId: sucesorId,
+    },
+  };
+}
+
+/** Nueva cédula de audiencia encadenada a un intento ya notificado o con resultado negativo. */
+export function crearCedulaSucesoraAudiencia(
+  items: ControlPruebaItem[],
+  origenId: string,
+  opts?: { eventoDestinoId?: string },
+): { items: ControlPruebaItem[]; creado: ControlPruebaItem | null } {
+  const origen = items.find((i) => i.id === origenId);
+  if (!origen || !cedulaAudienciaPermiteSucesor(origen)) return { items, creado: null };
+
+  const parentEventoId = origen.vinculo?.parentItemId;
+  const eventoDestino =
+    (opts?.eventoDestinoId ? items.find((i) => i.id === opts.eventoDestinoId) : undefined) ??
+    (parentEventoId ? items.find((i) => i.id === parentEventoId) : undefined);
+  if (!eventoDestino) return { items, creado: null };
+
+  const pruebaId = pruebaIdDeEventoAudiencia(eventoDestino) ?? origen.diligencia?.pruebaVinculadaId;
+  const prueba = pruebaId ? items.find((i) => i.id === pruebaId) : undefined;
+  const destinatario = origen.diligencia?.destinatario ?? '';
+  const fecha = eventoDestino.fechaLimite ?? '';
+  const hora = eventoDestino.audiencia?.hora ?? '';
+  const n = cedulasAudienciaDeEvento(items, eventoDestino.id).filter(
+    (i) => (i.diligencia?.destinatario ?? '') === destinatario,
+  ).length;
+  const tk = `${triggerKeyCedula(eventoDestino.id, destinatario, fecha, hora)}#sucesor${n}`;
+  const motivo = motivoCedulaSucesora(String(origen.estado));
+  const obs =
+    motivo === 'reiteracion'
+      ? 'Reintento de notificación tras cédula rebotada / resultado negativo.'
+      : 'Nueva cédula: la audiencia anterior no se realizó o cambió la fecha. El intento notificado queda en el historial.';
+
+  const creado = buildCedulaAudienciaDiligencia(
+    eventoDestino,
+    {
+      destinatario,
+      autoCreated: false,
+      triggerKey: tk,
+      orden: items.length + 1,
+      observaciones: obs,
+    },
+    prueba,
+  );
+  creado.diligencia = {
+    ...creado.diligencia,
+    oficioOrigenId: origen.id,
+    motivoPedido: motivo,
+    destinatario: destinatario || creado.diligencia?.destinatario,
+    pruebaVinculadaId: origen.diligencia?.pruebaVinculadaId ?? creado.diligencia?.pruebaVinculadaId,
+  };
+
+  const itemsActualizados = items.map((i) => (i.id === origen.id ? patchCedulaConSucesor(i, creado.id) : i));
+  return { items: [...itemsActualizados, creado], creado };
+}
+
+function cedulasCerradasSinSucesorDeEvento(
+  items: ControlPruebaItem[],
+  eventoId: string,
+): ControlPruebaItem[] {
+  return cedulasAudienciaDeEvento(items, eventoId).filter((c) => cedulaAudienciaPermiteSucesor(c));
+}
+
+function ultimaCedulaPorDestinatario(cedulas: ControlPruebaItem[]): ControlPruebaItem[] {
+  const byDest = new Map<string, ControlPruebaItem>();
+  const sorted = [...cedulas].sort((a, b) => a.orden - b.orden);
+  for (const c of sorted) {
+    byDest.set(c.diligencia?.destinatario?.trim() || '_default', c);
+  }
+  return [...byDest.values()];
+}
+
+function suspenderEventosAudienciaActivos(
+  items: ControlPruebaItem[],
+  pruebaId: string,
+): ControlPruebaItem[] {
+  const ids = new Set(
+    eventosAudienciaDePrueba(items, pruebaId)
+      .filter((e) => !['realizada', 'cancelada', 'suspendida'].includes(String(e.estado)))
+      .map((e) => e.id),
+  );
+  if (ids.size === 0) return items;
+  return items.map((i) => (ids.has(i.id) ? { ...i, estado: 'suspendida' } : i));
 }
 
 /** Migra cedulasNotificacion[] embebidas → ítems diligencia (una sola copia canónica). */
@@ -433,22 +537,13 @@ export function puedeReiterarIntimacionDocumental(
   const estado = String(padre.estado);
   if (
     estado !== 'intimacion_ordenada' &&
+    estado !== 'reiteracion_intimacion' &&
     estado !== 'exhibicion_parcial' &&
     estado !== 'apercibimiento_en_contra'
   ) {
     return false;
   }
   return ultimaCedulaIntimacionSinSucesor(items, padre.id) != null;
-}
-
-function patchCedulaConSucesor(origen: ControlPruebaItem, sucesorId: string): ControlPruebaItem {
-  return {
-    ...origen,
-    diligencia: {
-      ...origen.diligencia,
-      oficioSucesorId: sucesorId,
-    },
-  };
 }
 
 function triggerKeyIntimacionDocumental(parentId: string, parte: string, plazo: string, medio: string): string {
@@ -810,7 +905,25 @@ function evaluarSubProcesosAudiencia(ctx: SubprocesoEvalContext): SubprocesoEval
       evento.fechaLimite !== anterior.fechaLimite || evento.audiencia?.hora !== anterior.audiencia?.hora;
     if (fechaCambio && cedulasActivasDePadre(items, evento.id).length > 0) {
       items = actualizarPlazosCedulasActivas(items, evento);
-      alertas.push('Plazos de cédulas vinculadas actualizados.');
+      const cerradas = cedulasCerradasSinSucesorDeEvento(items, evento.id);
+      if (cerradas.length > 0 && (evento.fechaLimite || evento.audiencia?.hora)) {
+        for (const origen of cerradas) {
+          const r = crearCedulaSucesoraAudiencia(items, origen.id, { eventoDestinoId: evento.id });
+          if (r.creado) {
+            items = r.items;
+            creados.push(r.creado);
+          }
+        }
+        if (creados.length > 0) {
+          alertas.push(
+            creados.length === 1
+              ? 'Se creó una cédula nueva: la anterior quedó notificada en el historial.'
+              : `Se crearon ${creados.length} cédulas nuevas (la audiencia cambió de fecha).`,
+          );
+        }
+      } else {
+        alertas.push('Plazos de cédulas vinculadas actualizados.');
+      }
     }
     const pruebaId = pruebaIdDeEventoAudiencia(evento);
     if (pruebaId) {
@@ -860,8 +973,10 @@ function evaluarSubProcesosAudiencia(ctx: SubprocesoEvalContext): SubprocesoEval
     (nuevoEstado === 'postpuesta_juez' || nuevoEstado === 'pendiente_produccion') &&
     (estadoAnterior === 'audiencia_fijada' || eventosAudienciaDePrueba(items, padre.id).length > 0)
   ) {
-    items = eliminarEventosAudienciaAutoDePrueba(items, padre.id);
-    alertas.push('Audiencia(s) auto-creadas eliminadas (desfijada o postergada).');
+    items = suspenderEventosAudienciaActivos(items, padre.id);
+    alertas.push(
+      'Audiencia postergada: el evento queda suspendido y las cédulas notificadas se conservan en el historial.',
+    );
     return { items, creados, alertas };
   }
 
@@ -875,6 +990,19 @@ function evaluarSubProcesosAudiencia(ctx: SubprocesoEvalContext): SubprocesoEval
       items = [...items, evento];
       creados.push(evento);
       alertas.push('Se creó audiencia fijada vinculada a la prueba.');
+      const previas = ultimaCedulaPorDestinatario(
+        cedulasAudienciaDePrueba(items, padre.id).filter((c) => cedulaAudienciaPermiteSucesor(c)),
+      );
+      for (const origen of previas) {
+        const r = crearCedulaSucesoraAudiencia(items, origen.id, { eventoDestinoId: evento.id });
+        if (r.creado) {
+          items = r.items;
+          creados.push(r.creado);
+        }
+      }
+      if (previas.length > 0) {
+        alertas.push('Se pidieron cédulas nuevas para la nueva fecha; las notificadas quedan en el historial.');
+      }
     } else {
       const { fecha, hora } = fechaHoraAudienciaParaCedula(padre);
       const fechaCambio =
@@ -890,6 +1018,17 @@ function evaluarSubProcesosAudiencia(ctx: SubprocesoEvalContext): SubprocesoEval
               }
             : i,
         );
+        const eventoActualizado = items.find((i) => i.id === activo.id);
+        if (eventoActualizado) {
+          items = actualizarPlazosCedulasActivas(items, eventoActualizado);
+          for (const origen of cedulasCerradasSinSucesorDeEvento(items, activo.id)) {
+            const r = crearCedulaSucesoraAudiencia(items, origen.id, { eventoDestinoId: activo.id });
+            if (r.creado) {
+              items = r.items;
+              creados.push(r.creado);
+            }
+          }
+        }
       }
     }
   }
@@ -920,24 +1059,31 @@ function evaluarSubProcesosDocumentalEnPoder(ctx: SubprocesoEvalContext): Subpro
     return { items, creados, alertas };
   }
 
-  // Exhibición parcial → siempre nueva cédula por documental faltante (aunque ya haya cédulas previas).
   if (
-    String(nuevoEstado) === 'exhibicion_parcial' &&
-    String(estadoAnterior) !== 'exhibicion_parcial' &&
+    String(nuevoEstado) === 'reiteracion_intimacion' &&
+    String(estadoAnterior) !== 'reiteracion_intimacion' &&
     ctx.patch.estado !== undefined
   ) {
-    const n = cedulasIntimacionDocumentalDePadre(items, padre.id).length + 1;
-    const tk = `cedula_intimacion_documental|${padre.id}|parcial|${n}`;
-    if (!existeHijoConTrigger(items, tk)) {
-      const cedula = buildCedulaIntimacionDocumental(padre, {
-        autoCreated: true,
-        triggerKey: tk,
-        orden: items.length + 1,
-        porFaltantes: true,
-      });
-      items = [...items, cedula];
-      creados.push(cedula);
-      alertas.push('Se creó cédula de intimación por documental faltante (exhibición parcial).');
+    const r = crearCedulaReiteracionIntimacionDocumental(items, padre.id);
+    if (r.creado) {
+      items = r.items;
+      creados.push(r.creado);
+      alertas.push(...r.alertas);
+    }
+    return { items, creados, alertas };
+  }
+
+  // Documentación incompleta → pedido de nueva intimación (cédula hija, encadenada).
+  if (
+    esDocumentacionIncompleta(String(nuevoEstado)) &&
+    !esDocumentacionIncompleta(String(estadoAnterior)) &&
+    ctx.patch.estado !== undefined
+  ) {
+    const r = crearCedulaNuevaIntimacionDocumentalIncompleta(items, padre.id);
+    if (r.creado) {
+      items = r.items;
+      creados.push(r.creado);
+      alertas.push(...r.alertas);
     }
     return { items, creados, alertas };
   }
@@ -1157,6 +1303,71 @@ export function evaluarSubProcesosAutomaticos(ctx: SubprocesoEvalContext): Subpr
 }
 
 /**
+ * Documentación incompleta: pedido de nueva intimación.
+ * Encadena una cédula hija a la última intimación; el padre queda en exhibición parcial.
+ */
+export function crearCedulaNuevaIntimacionDocumentalIncompleta(
+  items: ControlPruebaItem[],
+  parentId: string,
+): { items: ControlPruebaItem[]; creado: ControlPruebaItem | null; alertas: string[] } {
+  const padre = items.find((i) => i.id === parentId);
+  if (!padre || !requiereFlujoDocumentalEnPoder(padre.tipo)) {
+    return { items, creado: null, alertas: [] };
+  }
+  if (esCierrePrueba(String(padre.estado)) && !esDocumentacionIncompleta(String(padre.estado))) {
+    return { items, creado: null, alertas: [] };
+  }
+
+  let working = [...items];
+  let padreActual = padre;
+  if (!esDocumentacionIncompleta(String(padre.estado))) {
+    const patch = patchEstadoDocumentalEnPoder(padre, 'exhibicion_parcial');
+    working = working.map((i) => (i.id === padre.id ? { ...i, ...patch } : i));
+    padreActual = working.find((i) => i.id === padre.id) ?? padre;
+  }
+
+  const origen = ultimaCedulaIntimacionSinSucesor(working, parentId);
+  const n = cedulasIntimacionDocumentalDePadre(working, parentId).length + 1;
+  const dest =
+    origen?.diligencia?.destinatario?.trim() ||
+    labelParteConDocumentos(
+      String(padreActual.documentalEnPoder?.parteConDocumentos ?? parteContrariaDefault(padreActual.ofrecidaPor)),
+    );
+  const creado = buildCedulaIntimacionDocumental(padreActual, {
+    destinatario: dest,
+    autoCreated: true,
+    triggerKey: `cedula_intimacion_documental|${padre.id}|incompleta|${n}`,
+    orden: working.length + 1,
+    porFaltantes: true,
+    observaciones:
+      'Pedido de nueva intimación: la documental acompañada está incompleta. La cédula anterior queda en el historial.',
+  });
+  const label = `Cédula nueva intimación (documentación incompleta) — ${dest}`;
+  creado.descripcion = label;
+  if (creado.vinculo) creado.vinculo = { ...creado.vinculo, vinculoLabel: label };
+  creado.diligencia = {
+    ...creado.diligencia,
+    oficioOrigenId: origen?.id ?? null,
+    motivoPedido: 'nueva_intimacion',
+    destinatario: dest,
+    pruebaVinculadaId: padre.id,
+  };
+
+  if (origen) {
+    working = working.map((i) => (i.id === origen.id ? patchCedulaConSucesor(i, creado.id) : i));
+  }
+  return {
+    items: [...working, creado],
+    creado,
+    alertas: [
+      origen
+        ? 'Pedido de nueva intimación: se creó la cédula hija. La anterior queda en el historial.'
+        : 'Pedido de nueva intimación: se creó la cédula hija de intimación.',
+    ],
+  };
+}
+
+/**
  * El juez volvió a intimar porque no se produjo la documental.
  * Encadena una cédula hija (reiteración) a la última intimación, como sucesor de oficio.
  */
@@ -1165,25 +1376,32 @@ export function crearCedulaReiteracionIntimacionDocumental(
   parentId: string,
 ): { items: ControlPruebaItem[]; creado: ControlPruebaItem | null; alertas: string[] } {
   const padre = items.find((i) => i.id === parentId);
-  if (!padre || !puedeReiterarIntimacionDocumental(padre, items)) {
+  if (!padre || !requiereFlujoDocumentalEnPoder(padre.tipo)) {
+    return { items, creado: null, alertas: [] };
+  }
+  if (esDocumentacionIncompleta(String(padre.estado))) {
+    return crearCedulaNuevaIntimacionDocumentalIncompleta(items, parentId);
+  }
+  if (esCierrePrueba(String(padre.estado)) && String(padre.estado) !== 'reiteracion_intimacion') {
     return { items, creado: null, alertas: [] };
   }
 
-  const origen = ultimaCedulaIntimacionSinSucesor(items, parentId);
-  if (!origen) return { items, creado: null, alertas: [] };
-
   let working = [...items];
   let padreActual = padre;
-  if (String(padre.estado) === 'apercibimiento_en_contra') {
-    const patch = patchEstadoDocumentalEnPoder(padre, 'intimacion_ordenada');
+  if (String(padre.estado) !== 'reiteracion_intimacion') {
+    const patch = patchEstadoDocumentalEnPoder(padre, 'reiteracion_intimacion');
     working = working.map((i) => (i.id === padre.id ? { ...i, ...patch } : i));
     padreActual = working.find((i) => i.id === padre.id) ?? padre;
   }
 
+  const origen = ultimaCedulaIntimacionSinSucesor(working, parentId);
+
   const n = cedulasIntimacionDocumentalDePadre(working, parentId).length + 1;
-  const porFaltantes = String(padreActual.estado) === 'exhibicion_parcial';
+  const porFaltantes =
+    String(padre.estado) === 'exhibicion_parcial' ||
+    Boolean(padreActual.documentalEnPoder?.documentosFaltantes);
   const dest =
-    origen.diligencia?.destinatario?.trim() ||
+    origen?.diligencia?.destinatario?.trim() ||
     labelParteConDocumentos(
       String(padreActual.documentalEnPoder?.parteConDocumentos ?? parteContrariaDefault(padreActual.ofrecidaPor)),
     );
@@ -1203,17 +1421,23 @@ export function crearCedulaReiteracionIntimacionDocumental(
   if (creado.vinculo) creado.vinculo = { ...creado.vinculo, vinculoLabel: label };
   creado.diligencia = {
     ...creado.diligencia,
-    oficioOrigenId: origen.id,
+    oficioOrigenId: origen?.id ?? null,
     motivoPedido: 'reiteracion',
     destinatario: dest,
     pruebaVinculadaId: padre.id,
   };
 
-  working = working.map((i) => (i.id === origen.id ? patchCedulaConSucesor(i, creado.id) : i));
+  if (origen) {
+    working = working.map((i) => (i.id === origen.id ? patchCedulaConSucesor(i, creado.id) : i));
+  }
   return {
     items: [...working, creado],
     creado,
-    alertas: ['Se creó cédula de reiteración de intimación. La anterior queda en el historial.'],
+    alertas: [
+      origen
+        ? 'Se creó cédula de reiteración de intimación. La anterior queda en el historial.'
+        : 'Se creó cédula de reiteración de intimación.',
+    ],
   };
 }
 
@@ -1253,7 +1477,13 @@ export function crearCedulaManualVinculada(
       padre.fechaLimite ?? '',
       padre.audiencia?.hora ?? '',
     );
-    if (existeHijoConTrigger(items, tk)) return { items, creado: null };
+    const existente = items.find((i) => i.vinculo?.triggerKey === tk);
+    if (existente) {
+      if (cedulaAudienciaPermiteSucesor(existente)) {
+        return crearCedulaSucesoraAudiencia(items, existente.id, { eventoDestinoId: padre.id });
+      }
+      return { items, creado: null };
+    }
     const creado = buildCedulaAudienciaDiligencia(
       padre,
       { destinatario, autoCreated: false, triggerKey: tk, orden: items.length + 1 },
@@ -1275,7 +1505,7 @@ export function crearCedulaManualVinculada(
   return { items, creado: null };
 }
 
-/** Reintento de notificación cuando la cédula de un testigo volvió rebotada/negativa. */
+/** Nueva cédula cuando la anterior se notificó (audiencia no realizada) o volvió negativa. */
 export function crearCedulaReintentoVinculada(
   items: ControlPruebaItem[],
   parentId: string,
@@ -1287,6 +1517,10 @@ export function crearCedulaReintentoVinculada(
   let evento: ControlPruebaItem | undefined;
   let prueba: ControlPruebaItem | undefined;
 
+  if (esCedulaNotificacionAudiencia(padre)) {
+    return crearCedulaSucesoraAudiencia(items, padre.id);
+  }
+
   if (esEventoAudienciaPrueba(padre)) {
     evento = padre;
     const pruebaId = pruebaIdDeEventoAudiencia(padre);
@@ -1297,6 +1531,14 @@ export function crearCedulaReintentoVinculada(
   }
 
   if (!evento || !prueba) return { items, creado: null };
+
+  const previas = cedulasAudienciaDePrueba(items, prueba.id).filter(
+    (i) => (i.diligencia?.destinatario ?? '') === destinatario && cedulaAudienciaPermiteSucesor(i),
+  );
+  const origen = previas[previas.length - 1];
+  if (origen) {
+    return crearCedulaSucesoraAudiencia(items, origen.id, { eventoDestinoId: evento.id });
+  }
 
   const fecha = evento.fechaLimite ?? '';
   const hora = evento.audiencia?.hora ?? '';

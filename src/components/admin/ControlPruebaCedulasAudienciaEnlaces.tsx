@@ -59,7 +59,7 @@ export function ControlPruebaCedulasAudienciaEnlaces({
           onClick={() => onAddCedula()}
         >
           <Plus className="h-3 w-3 inline mr-0.5 -mt-px" />
-          {cedulasVinculadas.length > 0 ? 'Crear otra cédula' : 'Crear cédula'}
+          {cedulasVinculadas.length > 0 ? 'Nueva cédula' : 'Crear cédula'}
         </Button>
       )}
     </div>

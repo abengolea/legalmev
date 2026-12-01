@@ -8,16 +8,19 @@ import {
   OFICIO_ELECTRONICO_ESTADOS,
   PERICIAL_ESTADOS,
   PRUEBA_ESTADOS,
+  CONSTATACION_JUDICIAL_ESTADOS,
   CEDULA_NOTIF_ESTADOS_ELECTRONICA,
   CEDULA_NOTIF_ESTADOS_PAPEL,
 } from '@/types/control-prueba';
 import { evaluarSubProcesosAutomaticos } from '@/lib/control-prueba-subprocesos';
 import { evaluarSubProcesosPericial } from '@/lib/control-prueba-pericial-movimientos';
 import { constaDesistimientoPrueba } from '@/lib/control-prueba-cierre';
+import { aplicarCadenasOficioImport } from '@/lib/control-prueba-oficio';
 
 const ESTADOS_PRUEBA_IMPORT = new Set<string>(PRUEBA_ESTADOS);
 const ESTADOS_PERICIAL_IMPORT = new Set<string>(PERICIAL_ESTADOS);
 const ESTADOS_INFORMATIVA_IMPORT = new Set<string>(INFORMATIVA_ESTADOS);
+const ESTADOS_CONSTATACION_IMPORT = new Set<string>(CONSTATACION_JUDICIAL_ESTADOS);
 const ESTADOS_DILIGENCIA_IMPORT = new Set<string>([
   ...DILIGENCIA_ESTADOS,
   ...CEDULA_NOTIF_ESTADOS_PAPEL,
@@ -43,6 +46,17 @@ export function constaImpugnacionAutenticidad(desc: string, obs?: string | null)
 }
 
 /** Intimación ordenada para exhibir documentación en poder de contraparte. */
+/** El tribunal volvió a intimar la exhibición (reiteración). */
+export function constaReiteracionIntimacionDocumental(desc: string, obs?: string | null): boolean {
+  const t = `${desc} ${obs ?? ''}`;
+  return (
+    /\breiteraci[oó]n\s+de\s+intimaci[oó]n\b/i.test(t) ||
+    /\bvuelve\s+a\s+intimar\b/i.test(t) ||
+    /\bse\s+volvi[oó]\s+a\s+intimar\b/i.test(t) ||
+    /\bintimaci[oó]n\s+reiterad/i.test(t)
+  );
+}
+
 export function constaIntimacionDocumental(desc: string, obs?: string | null): boolean {
   const t = `${desc} ${obs ?? ''}`;
   return (
@@ -57,6 +71,7 @@ export function constaExhibicionParcial(desc: string, obs?: string | null): bool
   const t = `${desc} ${obs ?? ''}`;
   return (
     /\bexhibici[oó]n\s+parcial\b/i.test(t) ||
+    /\bdocumentaci[oó]n\s+incompleta\b/i.test(t) ||
     /\bacompa[nñ](a|ó|aron).{0,50}parcial\b/i.test(t) ||
     /\b(falta|faltan|faltantes?).{0,40}(document|pieza|instrumento)/i.test(t) ||
     /\bparcialmente\s+(acompa[nñ]|exhib|present)/i.test(t)
@@ -131,8 +146,14 @@ export function resolveEstadoImport(
 ): ControlItemEstado | undefined {
   const sug = raw.estadoSugerido;
   // Compat: informativa vieja usaba contestado/cumplido → producida
-  const sugNorm =
+  let sugNorm =
     tipo === 'informativa' && (sug === 'contestado' || sug === 'cumplido') ? 'producida' : sug;
+  if (
+    (tipo === 'informativa' || tipo === 'oficio' || tipo === 'oficio_electronico') &&
+    sugNorm === 'vencido'
+  ) {
+    sugNorm = 'no_contestado';
+  }
 
   if (categoria === 'prueba' && tipo === 'documental') {
     if (raw.impugnacionAutenticidad || constaImpugnacionAutenticidad(raw.descripcion, raw.observaciones)) {
@@ -152,6 +173,12 @@ export function resolveEstadoImport(
     }
     if (sugNorm === 'exhibicion_parcial' || constaExhibicionParcial(raw.descripcion, raw.observaciones)) {
       return 'exhibicion_parcial';
+    }
+    if (
+      sugNorm === 'reiteracion_intimacion' ||
+      constaReiteracionIntimacionDocumental(raw.descripcion, raw.observaciones)
+    ) {
+      return 'reiteracion_intimacion';
     }
     if (
       sugNorm === 'intimacion_ordenada' ||
@@ -180,11 +207,21 @@ export function resolveEstadoImport(
     if (constaDesistimientoPrueba(raw.descripcion, raw.observaciones)) {
       return 'desistida';
     }
+    if (sugNorm === 'librada_notificada' || sugNorm === 'notificada') {
+      sugNorm = 'diligenciado';
+    }
     return sugerenciaEnSet(sugNorm, ESTADOS_INFORMATIVA_IMPORT);
   }
 
   if (categoria === 'prueba' && tipo === 'pericial') {
     return sugerenciaEnSet(sugNorm, ESTADOS_PERICIAL_IMPORT);
+  }
+
+  if (categoria === 'prueba' && tipo === 'constatacion_judicial') {
+    if (sugNorm === 'cumplido' || sugNorm === 'contestado') {
+      return 'pendiente_produccion';
+    }
+    return sugerenciaEnSet(sugNorm, ESTADOS_CONSTATACION_IMPORT);
   }
 
   if (categoria === 'diligencia') {
@@ -322,6 +359,7 @@ export function aplicarSubprocesosPostImport(items: ControlPruebaItem[]): Contro
     if (
       item.tipo === 'documental_en_poder' &&
       (item.estado === 'intimacion_ordenada' ||
+        item.estado === 'reiteracion_intimacion' ||
         item.estado === 'exhibicion_parcial' ||
         item.estado === 'apercibimiento_en_contra')
     ) {
@@ -361,7 +399,7 @@ export function aplicarSubprocesosPostImport(items: ControlPruebaItem[]): Contro
     }
   }
 
-  return result;
+  return aplicarCadenasOficioImport(result);
 }
 
 export function enriquecerItemsImportados(

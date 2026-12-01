@@ -14,6 +14,7 @@ const ESTADOS_SUGERIDOS_IMPORT = [
   'postpuesta_juez',
   'audiencia_fijada',
   'intimacion_ordenada',
+  'reiteracion_intimacion',
   'exhibicion_parcial',
   'apercibimiento_en_contra',
   'autenticidad_impugnada',
@@ -39,6 +40,7 @@ const ESTADOS_SUGERIDOS_IMPORT = [
   'contestado',
   'contestacion_parcial',
   'cumplido',
+  'no_contestado',
   'vencido',
   // Comunicaciones especiales (cédula / oficio electrónico)
   'pendiente_realizacion',
@@ -96,7 +98,7 @@ const ControlItemSchema = z.object({
     .enum(ESTADOS_SUGERIDOS_IMPORT)
     .optional()
     .describe(
-      'Estado más avanzado que conste. documental acompañada sin impugnación → producida. autenticidad impugnada → autenticidad_impugnada. documental_en_poder: intimación → intimacion_ordenada; parcial → exhibicion_parcial; apercibimiento → apercibimiento_en_contra. confesional/testimonial con fecha → audiencia_fijada. informativa: pendiente|presentado|observado|librado|diligenciado|contestacion_parcial|producida (NUNCA contestado ni cumplido). pericial: pendiente_produccion|perito_designado|cargo_aceptado|cargo_no_aceptado|pedido_remocion|perito_removido|puntos_trasladados|dictamen_presentado|en_discusion|producida. diligencia: pendiente|presentado|librado|diligenciado|contestado|cumplido. cédula/oficio electrónico: pendiente_realizacion|presentada|librada|notificada|librada_notificada.',
+      'Estado más avanzado que conste. documental acompañada sin impugnación → producida. autenticidad impugnada → autenticidad_impugnada. documental_en_poder: intimación → intimacion_ordenada; el juez volvió a intimar → reiteracion_intimacion; documentación incompleta → exhibicion_parcial; apercibimiento → apercibimiento_en_contra. confesional/testimonial con fecha → audiencia_fijada. informativa: pendiente|presentado|observado|librado|diligenciado (NO es producida)|contestacion_parcial|producida (solo contestación completa)|no_contestado|valoracion_judicial|desistida (NUNCA contestado ni cumplido ni vencido). pericial: pendiente_produccion|perito_designado|cargo_aceptado|cargo_no_aceptado|pedido_remocion|perito_removido|puntos_trasladados|dictamen_presentado|en_discusion|producida. diligencia oficio: pendiente|presentado|librado|diligenciado|contestado|contestacion_parcial|cumplido|no_contestado. cédula/oficio electrónico: pendiente_realizacion|presentada|librada|notificada|librada_notificada|no_contestado.',
     ),
   impugnacionAutenticidad: z
     .boolean()
@@ -216,7 +218,7 @@ Tu tarea: armar el **control de prueba** del expediente — completar carátula,
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 PRINCIPIO RECTOR (antes de procesar cualquier ítem):
-Elegí **siempre** el estado más avanzado que conste en el texto. Si el oficio ya fue contestado → producida (informativa), no librado. Si hay audiencia fijada → audiencia_fijada, no pendiente_produccion. Si la documental obra en autos sin impugnación → producida, no pendiente_produccion. No dejes “a medio camino” lo que el escrito ya resolvió.
+Elegí **siempre** el estado más avanzado que conste en el texto. Si el oficio ya fue **contestado completo** → producida (informativa). Si solo está diligenciado / librado **NO** es producida: falta la contestación. Si no hubo contestación → **no_contestado** (NO uses vencido). Si contestó a medias → contestacion_parcial. Si hay audiencia fijada → audiencia_fijada, no pendiente_produccion. Si la documental obra en autos sin impugnación → producida, no pendiente_produccion. No dejes “a medio camino” lo que el escrito ya resolvió.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 ## METADATOS (completar siempre que consten en el texto)
@@ -277,19 +279,20 @@ ofrecidaPor: **actor o demandado** (quien ofreció el medio). Excepción: perici
 - Estados (elegí el más avanzado que conste):
   - Solo ofrecida, sin intimación → pendiente_produccion
   - Tribunal intimó a exhibir → intimacionOrdenada: true, estadoSugerido: **intimacion_ordenada**, fechaLimite = plazo
-  - Acompañaron **parte** de lo intimado / faltan documentos → **exhibicion_parcial**
+  - El juez **volvió a intimar** porque no se produjo → **reiteracion_intimacion** (no dejes intimacion_ordenada)
+  - Acompañaron **parte** / documentación incompleta → **exhibicion_parcial** (el sistema pide nueva intimación y crea la cédula hija)
   - Venció el plazo sin acompañar / apercibimiento → **apercibimiento_en_contra**
-- **PROHIBIDO** crear ítem diligencia/cedula de intimación a mano. El sistema crea **una** cédula automáticamente cuando intimacionOrdenada=true (o exhibicion_parcial). Si el juez volvió a intimar porque no se produjo → no creés otro ítem de prueba: es **reiteración de intimación** (cédula sucesora de la anterior).
+- **PROHIBIDO** crear ítem diligencia/cedula de intimación a mano. El sistema crea **una** cédula automáticamente cuando intimacionOrdenada=true (o exhibicion_parcial). Si el juez volvió a intimar → estado **reiteracion_intimacion**; el sistema crea la cédula sucesora.
 
 **C) Prueba informativa admitida** — categoria=prueba, tipo=**informativa** (apartado Prueba). Medio originario (“se informa / se oficia a…”). Completar destinatarioOficio (campo propio, no en observaciones) y fechaLimite si hay plazo.
 - **ofrecidaPor: actor o demandado** — quien la ofreció en demanda/contestación/apertura. **NUNCA** tribunal (el tribunal libera el oficio; la parte ofrece el medio).
-- Estados válidos: pendiente → **presentado** → **observado** → librado → diligenciado → contestacion_parcial → **producida** (cierre exitoso). También vencido / valoracion_judicial / **desistida**.
+- Estados válidos: pendiente → **presentado** → **observado** → librado → diligenciado (oficio diligenciado, **aún no producida**) → contestacion_parcial → **producida** (solo si contestaron completo). También **no_contestado** / valoracion_judicial / **desistida**. NUNCA uses vencido. **PROHIBIDO** marcar producida solo porque el oficio está diligenciado.
 - **PROHIBIDO** usar estado \`contestado\` o \`cumplido\` en informativa: el cierre exitoso es **producida**.
 - **NO** registrarla como diligencia tipo oficio suelta en Comunicaciones.
 - Los oficios **hijos** de autenticidad documental van aparte (oficiosAutenticidadPendientes / vinculo al documental), no como informativa.
 
 **D) pericial, inspeccion, constatacion_judicial, otra** — Según auto de apertura.
-- **constatacion_judicial**: medio probatorio donde el tribunal (actuario) o juez delegado constata un hecho (p. ej. autenticidad de sitio web). Modo directo en el juzgado vs delegado (mandamiento / oficio de justicia). ofrecidaPor: quien la ofreció.
+- **constatacion_judicial**: medio probatorio donde el tribunal (actuario) o juez delegado constata un hecho (p. ej. autenticidad de sitio web). Modo directo en el juzgado vs delegado (mandamiento / oficio de justicia). ofrecidaPor: quien la ofreció. Estados: pendiente_produccion → ordenada → fecha_fijada → realizada → acta_agregada → **producida**. Realizada o acta agregada **no** es producida (falta valoración / tenerla por producida).
 - "pericia de oficio", "pericia médica de oficio", "experticia de oficio", "experticia técnica", "pericia contable" = prueba **pericial** (categoria=prueba, tipo=pericial). **NO** es diligencia tipo oficio ni informativa.
 - Estados pericial: pendiente_produccion → perito_designado → cargo_aceptado (o cargo_no_aceptado → pedido_remocion → perito_removido) → puntos_trasladados → dictamen_presentado → en_discusion → valoracion_judicial / producida. Si el perito aceptó el cargo → **cargo_aceptado**. Si no aceptó / hay intimación a aceptar → **cargo_no_aceptado**. Si pidieron o dispusieron remoción → **pedido_remocion** / **perito_removido**. Dictamen presentado **no** es producida (falta discusión/valoración). Usá el más avanzado que conste en autos. **PROHIBIDO** crear a mano la cédula de intimación al perito: el sistema la crea sola cuando el estado es cargo_no_aceptado.
 
@@ -313,8 +316,13 @@ Incluir oficios/cédulas **pendientes de control** que instrumenten:
 **NO registrar como oficio en Comunicaciones:** la prueba informativa originaria (va en prueba/informativa), pericias, experticias, dictámenes periciales ni inspecciones — aunque digan "de oficio".
 
 Estados:
-- oficio/mandamiento/exhorto genéricos: pendiente | presentado | observado | librado | diligenciado | contestado | contestacion_parcial | cumplido | vencido
-- cedula_electronica / oficio_electronico / cédulas especiales: pendiente_realizacion | presentada | observada | librada | librada_notificada | notificada | etc. según lo que conste
+- oficio/mandamiento/exhorto genéricos: pendiente | presentado | observado | librado | diligenciado | contestado | contestacion_parcial | cumplido | **no_contestado**
+- cedula_electronica / oficio_electronico / cédulas especiales: pendiente_realizacion | presentada | observada | librada | librada_notificada | notificada | **no_contestado** | etc. según lo que conste. Oficio electrónico **librada_notificada no es cumplido**: falta la contestación (cumplido solo si contestaron completo). Cédula de audiencia **notificada no produce** la confesional/testimonial: la audiencia sigue pendiente de realización. Si no se celebró y hay nueva fecha, registrá **otra cédula** (no pises la notificada).
+
+**Cadena de oficios (no pisar el anterior):**
+- Si un oficio **no fue contestado** (con o sin plazo) → estado **no_contestado**. Si además hay un oficio nuevo / reiteración en autos, creá **dos ítems**: el anterior no_contestado y el nuevo (pendiente/presentado/librado), con observaciones "reiteración".
+- Si contestó **parcialmente** y se pidió aclaración → el anterior **contestacion_parcial** + un ítem nuevo "Oficio aclaratorio — …".
+- No fusionar ambos en un solo ítem con el estado más nuevo.
 
 Para cada oficio indicar:
 - destinatarioOficio (campo propio; ej. "Juzgado Civil y Comercial N° 2 de San Nicolás", "Banco X")

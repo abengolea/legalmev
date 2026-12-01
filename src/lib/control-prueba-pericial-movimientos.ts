@@ -447,6 +447,7 @@ function incluyeEnFiltroPendienteProduccion(item: ControlPruebaItem): boolean {
   return (
     estado === 'autenticidad_impugnada' ||
     estado === 'intimacion_ordenada' ||
+    estado === 'reiteracion_intimacion' ||
     estado === 'exhibicion_parcial' ||
     estado === 'apercibimiento_en_contra' ||
     estado === 'postpuesta_juez' ||

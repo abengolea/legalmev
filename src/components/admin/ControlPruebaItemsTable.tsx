@@ -17,7 +17,7 @@ import { ALERTA_NIVEL_CONFIG, evaluarAlertaItem } from '@/lib/control-prueba-ale
 import { diasHabilesHasta, etiquetaDiasHabiles, plazoSugeridoDiasHabiles } from '@/lib/control-prueba-plazos';
 import { progresoSubtareas } from '@/lib/control-prueba-subtareas';
 import { contarSubprocesosActivos } from '@/lib/control-prueba-subprocesos';
-import { patchTipoComunicacion } from '@/lib/control-prueba-cedula-notif';
+import { esCedulaNotificacionAudiencia, patchTipoComunicacion } from '@/lib/control-prueba-cedula-notif';
 import {
   esTipoPruebaSelectValue,
   opcionesTipoDiligencia,
@@ -29,6 +29,11 @@ import {
   resolucionEtiqueta,
   resolucionFilaClass,
 } from '@/lib/control-prueba-resolucion';
+import {
+  cadenaOficios,
+  etiquetaPedidoCadena,
+  usaFlujoOficio,
+} from '@/lib/control-prueba-oficio';
 import {
   DESCRIPCION_PERICIAL_LABEL,
   DESCRIPCION_PERICIAL_PLACEHOLDER,
@@ -134,7 +139,11 @@ const FECHA_PRIMARIA: Record<ItemCategoria, string> = {
 function labelFechaPrimaria(categoria: ItemCategoria, items: ControlPruebaItem[]): string {
   if (categoria === 'audiencia' && items.some(esAudienciaOfrecida)) return 'Audiencia';
   if (categoria === 'prueba' && items.some((i) => i.tipo === 'documental_en_poder')) {
-    return items.some((i) => i.estado === 'intimacion_ordenada') ? 'Plazo exhibición' : 'Límite';
+    return items.some(
+      (i) => i.estado === 'intimacion_ordenada' || i.estado === 'reiteracion_intimacion',
+    )
+      ? 'Plazo exhibición'
+      : 'Límite';
   }
   return FECHA_PRIMARIA[categoria];
 }
@@ -305,6 +314,12 @@ export function ControlPruebaItemsTable({
           const estadosItem = estadosPruebaParaItem(item, [...estadosParaItem(item)]);
           const etiquetaResolucion = resolucionEtiqueta(item, allItems);
           const badgeResolucion = resolucionBadgeClass(item);
+          const cadena =
+            usaFlujoOficio(item) || esCedulaNotificacionAudiencia(item)
+              ? cadenaOficios(allItems, item.id)
+              : [];
+          const etiquetaPedido = etiquetaPedidoCadena(cadena, item.id);
+          const pedidoAnteriorEnCadena = Boolean(item.diligencia?.oficioSucesorId);
 
           return (
             <Fragment key={item.id}>
@@ -315,6 +330,7 @@ export function ControlPruebaItemsTable({
                   estadoCfg.rowClass,
                   resolucionFilaClass(item),
                   highlightItemId === item.id && 'ring-2 ring-primary ring-offset-2 bg-primary/5',
+                  pedidoAnteriorEnCadena && 'opacity-70',
                   compact && 'text-xs',
                 )}
               >
@@ -562,39 +578,28 @@ export function ControlPruebaItemsTable({
                         </p>
                       );
                     })()}
-                  {etiquetaResolucion && badgeResolucion && (
+                  {(etiquetaResolucion || etiquetaPedido) && (
                     <div className="mt-1 flex flex-wrap items-center gap-1">
-                      <Badge
-                        variant="outline"
-                        className={cn('text-[10px] font-normal px-1.5 py-0', badgeResolucion)}
-                      >
-                        {etiquetaResolucion}
-                      </Badge>
-                      {item.estado === 'contestacion_parcial' && item.diligencia?.oficioSucesorId && onFocusItem && (
-                        <Button
-                          type="button"
-                          variant="link"
-                          className="h-auto p-0 text-[10px] text-fuchsia-800"
-                          onClick={() => onFocusItem(item.diligencia!.oficioSucesorId!)}
+                      {etiquetaResolucion && badgeResolucion && (
+                        <Badge
+                          variant="outline"
+                          className={cn('text-[10px] font-normal px-1.5 py-0', badgeResolucion)}
                         >
-                          Ver aclaración →
-                        </Button>
+                          {etiquetaResolucion}
+                        </Badge>
                       )}
-                      {(item.estado === 'no_contestado' || item.estado === 'vencido') &&
-                        item.diligencia?.oficioSucesorId &&
-                        onFocusItem && (
-                        <Button
-                          type="button"
-                          variant="link"
-                          className="h-auto p-0 text-[10px] text-fuchsia-800"
-                          onClick={() => onFocusItem(item.diligencia!.oficioSucesorId!)}
-                        >
-                          Ver pedido nuevo →
-                        </Button>
+                      {etiquetaPedido && (
+                        <Badge variant="outline" className="text-[10px] font-normal px-1.5 py-0 border-primary/30">
+                          {etiquetaPedido}
+                        </Badge>
                       )}
-                      {item.vinculo?.rol === 'cedula_intimacion_documental' &&
-                        item.diligencia?.oficioSucesorId &&
-                        onFocusItem && (
+                      {item.diligencia?.oficioSucesorId &&
+                        onFocusItem &&
+                        (item.estado === 'contestacion_parcial' ||
+                          item.estado === 'no_contestado' ||
+                          item.estado === 'vencido' ||
+                          esCedulaNotificacionAudiencia(item) ||
+                          item.vinculo?.rol === 'cedula_intimacion_documental') && (
                         <Button
                           type="button"
                           variant="link"

@@ -139,8 +139,14 @@ export const ESTADO_CONFIG: Record<PruebaEstado, EstadoStyle> = {
     rowClass: 'border-l-violet-500 bg-violet-50/40 dark:bg-violet-950/20',
     dotClass: 'bg-violet-500',
   },
+  reiteracion_intimacion: {
+    label: 'Reiteración de intimación',
+    badgeClass: 'bg-violet-200 text-violet-950 border-violet-500 dark:bg-violet-900/60 dark:text-violet-100',
+    rowClass: 'border-l-violet-700 bg-violet-50/70 dark:bg-violet-950/30',
+    dotClass: 'bg-violet-700',
+  },
   exhibicion_parcial: {
-    label: 'Exhibición parcial',
+    label: 'Documentación incompleta',
     badgeClass: 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-400 dark:bg-fuchsia-900/50 dark:text-fuchsia-200',
     rowClass: 'border-l-fuchsia-500 bg-fuchsia-50/40 dark:bg-fuchsia-950/20',
     dotClass: 'bg-fuchsia-500',
@@ -294,7 +300,12 @@ const DILIGENCIA_ESTADO_STYLE: Record<string, EstadoStyle> = {
     dotClass: 'bg-orange-500',
   },
   librado: { label: 'Librado', badgeClass: 'bg-sky-100 text-sky-800 border-sky-300', rowClass: 'border-l-sky-500', dotClass: 'bg-sky-500' },
-  diligenciado: { label: 'Diligenciado', badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300', rowClass: 'border-l-emerald-500 bg-emerald-50/50', dotClass: 'bg-emerald-500' },
+  diligenciado: {
+    label: 'Diligenciado',
+    badgeClass: 'bg-sky-100 text-sky-800 border-sky-300',
+    rowClass: 'border-l-sky-500',
+    dotClass: 'bg-sky-500',
+  },
   contestado: { label: 'Contestado', badgeClass: 'bg-violet-100 text-violet-800 border-violet-300', rowClass: 'border-l-violet-500', dotClass: 'bg-violet-500' },
   contestacion_parcial: {
     label: 'Cumpl. parcial',
@@ -320,6 +331,38 @@ const DILIGENCIA_ESTADO_STYLE: Record<string, EstadoStyle> = {
     rowClass: 'border-l-red-500 bg-red-50/40',
     dotClass: 'bg-red-500',
   },
+};
+
+/** Intermedios de constatación: realizada / acta agregada no son producida. */
+const CONSTATACION_JUDICIAL_ESTADO_STYLE: Record<string, EstadoStyle> = {
+  pendiente_produccion: ESTADO_CONFIG.pendiente_produccion,
+  ordenada: {
+    label: 'Ordenada',
+    badgeClass: 'bg-amber-100 text-amber-900 border-amber-300',
+    rowClass: 'border-l-amber-500',
+    dotClass: 'bg-amber-500',
+  },
+  fecha_fijada: {
+    label: 'Fecha fijada',
+    badgeClass: 'bg-sky-100 text-sky-800 border-sky-300',
+    rowClass: 'border-l-sky-500',
+    dotClass: 'bg-sky-500',
+  },
+  realizada: {
+    label: 'Realizada',
+    badgeClass: 'bg-sky-100 text-sky-800 border-sky-300',
+    rowClass: 'border-l-sky-500',
+    dotClass: 'bg-sky-500',
+  },
+  acta_agregada: {
+    label: 'Acta agregada',
+    badgeClass: 'bg-teal-100 text-teal-900 border-teal-300',
+    rowClass: 'border-l-teal-500',
+    dotClass: 'bg-teal-500',
+  },
+  producida: ESTADO_CONFIG.producida,
+  desistida: ESTADO_CONFIG.desistida,
+  no_admitida: ESTADO_CONFIG.no_admitida,
 };
 
 const AUDIENCIA_ESTADO_STYLE: Record<string, EstadoStyle> = {
@@ -367,14 +410,17 @@ export function getEstadoConfig(categoria: ItemCategoria, estado: string, item?:
   if (item?.tipo === 'oficio_electronico' && estado in OFICIO_ELECTRONICO_ESTADO_STYLE) {
     return OFICIO_ELECTRONICO_ESTADO_STYLE[estado];
   }
-  if (item?.tipo === 'pericial' && estado in PERICIAL_ESTADO_STYLE) {
-    return PERICIAL_ESTADO_STYLE[estado];
-  }
   if (estado in CEDULA_NOTIF_ESTADO_STYLE) {
     return CEDULA_NOTIF_ESTADO_STYLE[estado];
   }
   if (estado in TRAMITE_ESTADO_STYLE) {
     return TRAMITE_ESTADO_STYLE[estado];
+  }
+  if (item?.tipo === 'pericial' && estado in PERICIAL_ESTADO_STYLE) {
+    return PERICIAL_ESTADO_STYLE[estado];
+  }
+  if (item?.tipo === 'constatacion_judicial' && estado in CONSTATACION_JUDICIAL_ESTADO_STYLE) {
+    return CONSTATACION_JUDICIAL_ESTADO_STYLE[estado];
   }
   if (categoria === 'tramite' && item && esMovimientoPericial(item)) {
     const style = TRAMITE_ESTADO_STYLE[estado];
@@ -514,6 +560,7 @@ const ESTADOS_PRUEBA_ABIERTOS_EN_PEND_PRODUCCION = new Set([
   'postpuesta_juez',
   'audiencia_fijada',
   'intimacion_ordenada',
+  'reiteracion_intimacion',
   'exhibicion_parcial',
   'apercibimiento_en_contra',
   'autenticidad_impugnada',
@@ -529,6 +576,10 @@ const ESTADOS_PRUEBA_ABIERTOS_EN_PEND_PRODUCCION = new Set([
   'librado',
   'no_contestado',
   'contestacion_parcial',
+  'ordenada',
+  'fecha_fijada',
+  'realizada',
+  'acta_agregada',
 ]);
 
 const ESTADOS_PRUEBA_CERRADA_EN_FILTRO = [
@@ -592,6 +643,7 @@ const FILTROS_ESTADO_CON_ARBOL = new Set([
   'postpuesta_juez',
   'audiencia_fijada',
   'intimacion_ordenada',
+  'reiteracion_intimacion',
   'exhibicion_parcial',
   'apercibimiento_en_contra',
   'autenticidad_impugnada',
@@ -951,6 +1003,7 @@ function normalizeDiligencia(raw: unknown): DiligenciaMeta | undefined {
     motivoPedido:
       d.motivoPedido === 'reiteracion' ||
       d.motivoPedido === 'aclaracion' ||
+      d.motivoPedido === 'nueva_intimacion' ||
       d.motivoPedido === 'inicial' ||
       d.motivoPedido === 'nueva_fecha'
         ? d.motivoPedido
@@ -1211,7 +1264,6 @@ export function countDiligenciasPendientes(items: ControlPruebaItem[]): number {
     'observado',
     'pendiente_realizacion',
     'presentada',
-    'contestacion_parcial',
     'librada',
     'observada',
     'retirada',

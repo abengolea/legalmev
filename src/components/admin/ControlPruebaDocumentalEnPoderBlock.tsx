@@ -65,11 +65,14 @@ export function ControlPruebaCedulasIntimacionDocumentalEnlaces({
   const labelCedula = (cedula: ControlPruebaItem, idx: number) => {
     const dest = cedula.diligencia?.destinatario?.trim();
     const reiterada = cedula.diligencia?.motivoPedido === 'reiteracion';
-    const base = reiterada
-      ? `Reiteración de intimación${cedulasVinculadas.length > 1 ? ` ${idx + 1}` : ''}`
-      : cedulasVinculadas.length > 1
-        ? `Cédula de intimación ${idx + 1}`
-        : 'Cédula de intimación';
+    const nuevaIntimacion = cedula.diligencia?.motivoPedido === 'nueva_intimacion';
+    const base = nuevaIntimacion
+      ? `Nueva intimación (incompleta)${cedulasVinculadas.length > 1 ? ` ${idx + 1}` : ''}`
+      : reiterada
+        ? `Reiteración de intimación${cedulasVinculadas.length > 1 ? ` ${idx + 1}` : ''}`
+        : cedulasVinculadas.length > 1
+          ? `Cédula de intimación ${idx + 1}`
+          : 'Cédula de intimación';
     if (dest) return `${base} · ${dest}`;
     return base;
   };
@@ -122,7 +125,7 @@ export function ControlPruebaCedulasIntimacionDocumentalEnlaces({
           onClick={() => onReiterarIntimacion?.()}
         >
           <RefreshCw className="h-3 w-3 inline mr-0.5 -mt-px" />
-          Reiterar intimación
+          {item.estado === 'exhibicion_parcial' ? 'Pedir nueva intimación' : 'Reiterar intimación'}
         </Button>
       )}
       {intimacionActiva && cedulasVinculadas.length === 0 && !onAddCedula && (
@@ -173,7 +176,11 @@ export function ControlPruebaDocumentalEnPoderBlock({
           </Badge>
         ) : exhibicionParcial ? (
           <Badge variant="outline" className="text-[10px] border-fuchsia-400 text-fuchsia-900 bg-fuchsia-50">
-            Exhibición parcial
+            Documentación incompleta
+          </Badge>
+        ) : item.estado === 'reiteracion_intimacion' ? (
+          <Badge variant="outline" className="text-[10px] border-violet-500 text-violet-950 bg-violet-100">
+            Reiteración de intimación
           </Badge>
         ) : intimacionActiva ? (
           <Badge variant="outline" className="text-[10px] border-violet-400 text-violet-900 bg-violet-50">
@@ -188,9 +195,9 @@ export function ControlPruebaDocumentalEnPoderBlock({
 
       <p className="text-[10px] text-muted-foreground">
         La contraparte tiene la documentación. Intimarla a presentarla (cédula). Si no se produce y el
-        juez vuelve a intimar → <strong>Reiteración de intimación</strong> (cédula sucesora). Si responde
-        incompleto → <strong>Exhibición parcial</strong>. Si no acompaña →{' '}
-        <strong>Apercibimiento en contra</strong>.
+        juez vuelve a intimar → <strong>Reiteración de intimación</strong>. Si responde incompleto →{' '}
+        <strong>Documentación incompleta</strong> (pedido de nueva intimación → cédula hija). Si no
+        acompaña → <strong>Apercibimiento en contra</strong>.
       </p>
 
       <div className="grid gap-2 sm:grid-cols-2">
@@ -289,7 +296,7 @@ export function ControlPruebaDocumentalEnPoderBlock({
         <div className="border-t border-violet-200/80 pt-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Label className="text-xs font-medium">
-              {exhibicionParcial ? 'Cédulas de intimación (incl. faltantes)' : 'Cédulas de intimación'}
+              {exhibicionParcial ? 'Cédulas de intimación (documentación incompleta)' : 'Cédulas de intimación'}
             </Label>
             <div className="flex flex-wrap gap-1">
               {onAddCedula && intimacionActiva && (
@@ -312,7 +319,7 @@ export function ControlPruebaDocumentalEnPoderBlock({
                   onClick={() => onReiterarIntimacion?.()}
                 >
                   <RefreshCw className="h-3 w-3 mr-1" />
-                  Reiterar intimación
+                  {exhibicionParcial ? 'Pedir nueva intimación' : 'Reiterar intimación'}
                 </Button>
               )}
             </div>
@@ -321,7 +328,7 @@ export function ControlPruebaDocumentalEnPoderBlock({
           {cedulasVinculadas.length === 0 ? (
             <p className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
               {exhibicionParcial
-                ? 'Al pasar a exhibición parcial se genera una cédula por la documental faltante.'
+                ? 'Al marcar documentación incompleta se pide nueva intimación y nace la cédula hija.'
                 : 'Al guardar con intimación ordenada se generará la cédula vinculada en Comunicaciones.'}
             </p>
           ) : (
@@ -338,6 +345,11 @@ export function ControlPruebaDocumentalEnPoderBlock({
                     <Badge variant="outline" className={cn('text-[9px]', cfg.badgeClass)}>
                       {cfg.label}
                     </Badge>
+                    {hijo.diligencia?.motivoPedido === 'nueva_intimacion' && (
+                      <Badge variant="secondary" className="text-[9px]">
+                        Nueva intimación
+                      </Badge>
+                    )}
                     {hijo.diligencia?.motivoPedido === 'reiteracion' && (
                       <Badge variant="secondary" className="text-[9px]">
                         Reiteración

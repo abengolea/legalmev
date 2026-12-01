@@ -48,9 +48,9 @@ export const CEDULA_NOTIF_ESTADO_STYLE: Record<string, EstadoStyle> = {
   },
   notificada: {
     label: 'Notificada',
-    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-    rowClass: 'border-l-emerald-500 bg-emerald-50/50',
-    dotClass: 'bg-emerald-500',
+    badgeClass: 'bg-sky-100 text-sky-800 border-sky-300',
+    rowClass: 'border-l-sky-500',
+    dotClass: 'bg-sky-500',
   },
   resultado_negativo: {
     label: 'Resultado negativo',
@@ -60,9 +60,9 @@ export const CEDULA_NOTIF_ESTADO_STYLE: Record<string, EstadoStyle> = {
   },
   librada_notificada: {
     label: 'Librada y notificada',
-    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-    rowClass: 'border-l-emerald-500 bg-emerald-50/50',
-    dotClass: 'bg-emerald-500',
+    badgeClass: 'bg-sky-100 text-sky-800 border-sky-300',
+    rowClass: 'border-l-sky-500',
+    dotClass: 'bg-sky-500',
   },
   contestacion_parcial: {
     label: 'Cumpl. parcial',
@@ -91,8 +91,10 @@ export const OFICIO_ELECTRONICO_ESTADO_STYLE: Record<string, EstadoStyle> = {
     dotClass: 'bg-orange-500',
   },
   librada_notificada: {
-    ...CEDULA_NOTIF_ESTADO_STYLE.librada_notificada,
     label: 'Librado y notificado',
+    badgeClass: 'bg-sky-100 text-sky-800 border-sky-300',
+    rowClass: 'border-l-sky-500',
+    dotClass: 'bg-sky-500',
   },
   cumplido: {
     label: 'Cumplido',
@@ -125,6 +127,28 @@ export function esCedulaNotificacionAudiencia(item: Pick<ControlPruebaItem, 'cat
     usaEstadosComunicacionEspeciales(item) &&
     (item.tipo === 'cedula' || item.tipo === 'cedula_electronica') &&
     item.vinculo?.rol === 'cedula_audiencia'
+  );
+}
+
+const ESTADOS_CEDULA_AUDIENCIA_CERRADA = [
+  'notificada',
+  'librada_notificada',
+  'resultado_negativo',
+] as const;
+
+/** Ese intento de notificación ya se diligenció (éxito o negativo). No produce la audiencia. */
+export function esCedulaAudienciaIntentoCerrado(estado: string): boolean {
+  return (ESTADOS_CEDULA_AUDIENCIA_CERRADA as readonly string[]).includes(estado);
+}
+
+/** Notificada / negativa y aún sin cédula sucesora (nueva fecha o reintento). */
+export function cedulaAudienciaPermiteSucesor(
+  item: Pick<ControlPruebaItem, 'categoria' | 'tipo' | 'vinculo' | 'estado' | 'diligencia'>,
+): boolean {
+  return (
+    esCedulaNotificacionAudiencia(item) &&
+    esCedulaAudienciaIntentoCerrado(String(item.estado)) &&
+    !item.diligencia?.oficioSucesorId
   );
 }
 

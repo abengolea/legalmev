@@ -13,12 +13,13 @@ import { progresoSubtareas } from '@/lib/control-prueba-subtareas';
 import { checklistInicialAudiencia } from '@/lib/control-prueba-plantillas';
 import { resolveCategoria, esAudienciaOfrecida } from '@/lib/control-prueba';
 import {
+  cedulaAudienciaPermiteSucesor,
   esCedulaNotificacionAudiencia,
   esCedulaIntimacionDocumental,
   getMedioCedulaNotificacion,
   patchMedioCedulaNotificacion,
 } from '@/lib/control-prueba-cedula-notif';
-import { esPruebaInformativa, usaFlujoOficio } from '@/lib/control-prueba-oficio';
+import { cadenaOficios, esPruebaInformativa, usaFlujoOficio } from '@/lib/control-prueba-oficio';
 import { ControlPruebaOficioCadena } from '@/components/admin/ControlPruebaOficioCadena';
 import { requiereFlujoDocumentalEnPoder, esOficioInformativaAutenticidad } from '@/lib/control-prueba-documental-poder';
 import {
@@ -91,6 +92,9 @@ export function ControlPruebaItemDetail({
 }: Props) {
   const cat = resolveCategoria(item);
   const prog = progresoSubtareas(item);
+  const cadenaCedulaAudiencia = esCedulaNotificacionAudiencia(item)
+    ? cadenaOficios(allItems, item.id)
+    : [];
   const [destinatarioRogatorio, setDestinatarioRogatorio] = useState('');
 
   const updateSubtarea = (subId: string, patch: { completada?: boolean; observaciones?: string | null }) => {
@@ -383,14 +387,14 @@ export function ControlPruebaItemDetail({
               </Label>
               <p className="text-[10px] text-muted-foreground">
                 Medio probatorio originario (apartado Prueba). Ciclo: pendiente → presentado → librado →
-                producida. Si no se librará el oficio (p. ej. destinatario en el exterior), usá{' '}
-                <strong>A valoración judicial</strong> y esperá la valoración del juez. Aclaraciones o
-                reiteraciones generan oficios hijos en Comunicaciones (se ocultan cuando la madre queda
-                producida o a valoración).
+                diligenciado (aún no es prueba producida). Cierra solo si contestaron completo (
+                <strong>producida</strong>), se <strong>desiste</strong> o se deja{' '}
+                <strong>a valoración judicial</strong>. Si no contestan o contestan a medias, se genera un
+                pedido nuevo y el anterior queda en el historial.
               </p>
             </div>
           )}
-          {esCedulaNotificacionAudiencia(item) && item.tipo === 'cedula' && (
+          {esCedulaNotificacionAudiencia(item) && (
             <div className="sm:col-span-2 rounded-lg border border-violet-200 bg-violet-50/50 p-3 space-y-2">
               <Label className="text-xs font-medium flex items-center gap-1.5">
                 <Link2 className="h-3.5 w-3.5" />
@@ -413,10 +417,37 @@ export function ControlPruebaItemDetail({
               <p className="text-[10px] text-muted-foreground">
                 {getMedioCedulaNotificacion(item) === 'papel'
                   ? 'Flujo: pendiente → presentada → observada → librada → diligenciamiento / resultado.'
-                  : 'Flujo: pendiente → presentada → observada → librada y notificada.'}
+                  : 'Flujo: pendiente → presentada → observada → librada y notificada.'}{' '}
+                <strong>Notificada no produce la audiencia</strong>: la prueba sigue pendiente de realización.
+                Si la audiencia no se hace, pedí una cédula nueva; esta queda en el historial.
               </p>
               {item.vinculo?.vinculoLabel && (
                 <p className="text-[10px] text-muted-foreground">Vinculada a: {item.vinculo.vinculoLabel}</p>
+              )}
+              {cedulaAudienciaPermiteSucesor(item) && onReintentarCedulaTestigo && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => onReintentarCedulaTestigo(item.id, item.diligencia?.destinatario ?? '')}
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1" />
+                  Nueva cédula (audiencia no realizada)
+                </Button>
+              )}
+              {cadenaCedulaAudiencia.length >= 2 && (
+                <ol className="space-y-0.5 border-t border-violet-200 pt-2">
+                  {cadenaCedulaAudiencia.map((nodo, idx) => (
+                    <li key={nodo.id} className="text-[10px] text-muted-foreground">
+                      {idx + 1}. #{nodo.orden} {nodo.diligencia?.motivoPedido === 'nueva_fecha' ? 'Nueva fecha · ' : ''}
+                      {nodo.diligencia?.motivoPedido === 'reiteracion' ? 'Reiteración · ' : ''}
+                      {nodo.diligencia?.motivoPedido === 'nueva_intimacion' ? 'Nueva intimación · ' : ''}
+                      {nodo.estado}
+                      {nodo.id === item.id ? ' (esta)' : ''}
+                    </li>
+                  ))}
+                </ol>
               )}
             </div>
           )}
@@ -470,14 +501,18 @@ export function ControlPruebaItemDetail({
             <div className="sm:col-span-2 rounded-lg border border-violet-300 bg-violet-50/60 p-3 space-y-2">
               <Label className="text-xs font-medium flex items-center gap-1.5">
                 <Link2 className="h-3.5 w-3.5" />
-                {item.diligencia?.motivoPedido === 'reiteracion'
-                  ? 'Reiteración de intimación documental'
-                  : 'Cédula de intimación documental'}
+                {item.diligencia?.motivoPedido === 'nueva_intimacion'
+                  ? 'Nueva intimación — documentación incompleta'
+                  : item.diligencia?.motivoPedido === 'reiteracion'
+                    ? 'Reiteración de intimación documental'
+                    : 'Cédula de intimación documental'}
               </Label>
               <p className="text-[10px] text-muted-foreground">
-                {item.diligencia?.motivoPedido === 'reiteracion'
-                  ? 'Reiteración de intimación: el juez volvió a intimar porque no se produjo la documental. La cédula anterior queda en el historial.'
-                  : 'Intima a la contraparte para acompañar documentación en su poder.'}
+                {item.diligencia?.motivoPedido === 'nueva_intimacion'
+                  ? 'Pedido de nueva intimación: la documental acompañada está incompleta. La cédula anterior queda en el historial.'
+                  : item.diligencia?.motivoPedido === 'reiteracion'
+                    ? 'Reiteración de intimación: el juez volvió a intimar porque no se produjo la documental. La cédula anterior queda en el historial.'
+                    : 'Intima a la contraparte para acompañar documentación en su poder.'}
                 {item.diligencia?.plazoContestacion && (
                   <> Plazo de exhibición: <strong>{item.diligencia.plazoContestacion}</strong>.</>
                 )}
@@ -492,8 +527,8 @@ export function ControlPruebaItemDetail({
               <p className="text-[10px] text-sky-900">
                 {item.tipo === 'oficio_electronico' ? (
                   <>
-                    <strong>Oficio electrónico:</strong> Pendiente → Presentado → Observado → Cumpl. parcial →
-                    Librado y notificado / Cumplido
+                    <strong>Oficio electrónico:</strong> Pendiente → Presentado → Observado → Cumpl. parcial /
+                    Sin contestación → Librado y notificado / Cumplido
                   </>
                 ) : (
                   <>

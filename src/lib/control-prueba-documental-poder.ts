@@ -12,12 +12,17 @@ export const TIPO_DOCUMENTAL_EN_PODER = 'documental_en_poder' as const;
 /** Estados exclusivos del flujo documental en poder (no aplican a otras pruebas). */
 export const ESTADOS_SOLO_DOCUMENTAL_EN_PODER = new Set([
   'intimacion_ordenada',
+  'reiteracion_intimacion',
   'exhibicion_parcial',
   'apercibimiento_en_contra',
 ]);
 
 /** Estados que mantienen intimación activa (plazo + cédulas). */
-export const ESTADOS_INTIMACION_ACTIVA = new Set(['intimacion_ordenada', 'exhibicion_parcial']);
+export const ESTADOS_INTIMACION_ACTIVA = new Set([
+  'intimacion_ordenada',
+  'reiteracion_intimacion',
+  'exhibicion_parcial',
+]);
 
 export function requiereFlujoDocumentalEnPoder(tipo: string): boolean {
   return tipo === TIPO_DOCUMENTAL_EN_PODER;
@@ -46,6 +51,11 @@ export function estadosPruebaParaItemDocumental(
 
 export function intimacionDocumentalActiva(estado: string): boolean {
   return ESTADOS_INTIMACION_ACTIVA.has(String(estado));
+}
+
+/** Acompañaron en forma incompleta — falta documental y corresponde nueva intimación. */
+export function esDocumentacionIncompleta(estado: string): boolean {
+  return String(estado) === 'exhibicion_parcial';
 }
 
 export function ensureDocumentalEnPoderMeta(item: ControlPruebaItem): ControlPruebaItem {
@@ -102,7 +112,11 @@ export function patchEstadoDocumentalEnPoder(
   const estadoFinal = String(estado);
   const prev = item.documentalEnPoder ?? {};
 
-  if (estadoFinal === 'intimacion_ordenada' || estadoFinal === 'exhibicion_parcial') {
+  if (
+    estadoFinal === 'intimacion_ordenada' ||
+    estadoFinal === 'reiteracion_intimacion' ||
+    estadoFinal === 'exhibicion_parcial'
+  ) {
     const plazo = prev.plazoPresentacion ?? item.fechaLimite ?? null;
     patch.documentalEnPoder = {
       ...prev,

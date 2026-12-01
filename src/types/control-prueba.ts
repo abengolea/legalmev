@@ -3,6 +3,7 @@ export const PRUEBA_ESTADOS = [
   'postpuesta_juez',
   'audiencia_fijada',
   'intimacion_ordenada',
+  'reiteracion_intimacion',
   'exhibicion_parcial',
   'apercibimiento_en_contra',
   'autenticidad_impugnada',
@@ -366,8 +367,8 @@ export type DiligenciaMeta = {
   oficioOrigenId?: string | null;
   /** Oficio nuevo pedido por no contestado o contestación parcial */
   oficioSucesorId?: string | null;
-  /** Rol de este pedido en la cadena de oficios */
-  motivoPedido?: 'inicial' | 'reiteracion' | 'aclaracion' | 'nueva_fecha';
+  /** Rol de este pedido en la cadena de oficios / cédulas */
+  motivoPedido?: 'inicial' | 'reiteracion' | 'aclaracion' | 'nueva_intimacion' | 'nueva_fecha';
 };
 
 export type PericialMeta = {

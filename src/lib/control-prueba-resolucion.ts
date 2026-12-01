@@ -1,6 +1,7 @@
 import type { ControlPruebaItem } from '@/types/control-prueba';
 import { resolveCategoria } from '@/lib/control-prueba';
 import { usaFlujoOficio } from '@/lib/control-prueba-oficio';
+import { esCedulaNotificacionAudiencia } from '@/lib/control-prueba-cedula-notif';
 import { esCedulaIntimacionDocumental } from '@/lib/control-prueba-subprocesos';
 
 export type ResolucionVisual = 'completa' | 'parcial' | 'vencida' | null;
@@ -33,14 +34,24 @@ export function resolucionVisual(item: ControlPruebaItem): ResolucionVisual {
   ) {
     return null;
   }
+  if (
+    esCedulaNotificacionAudiencia(item) &&
+    (estado === 'notificada' || estado === 'librada_notificada')
+  ) {
+    return null;
+  }
   if (ESTADOS_CUMPLIDO.includes(estado)) return 'completa';
   return null;
 }
 
-function etiquetaSinContestacion(item: ControlPruebaItem, allItems: ControlPruebaItem[]): string {
-  const sucesor = item.diligencia?.oficioSucesorId
+function sucesorDePedido(item: ControlPruebaItem, allItems: ControlPruebaItem[]) {
+  return item.diligencia?.oficioSucesorId
     ? allItems.find((i) => i.id === item.diligencia?.oficioSucesorId)
     : undefined;
+}
+
+function etiquetaSinContestacion(item: ControlPruebaItem, allItems: ControlPruebaItem[]): string {
+  const sucesor = sucesorDePedido(item, allItems);
   const plazo = item.diligencia?.plazoVencido ? ' · plazo vencido' : '';
   return sucesor
     ? `Sin contestación — reiteración en #${sucesor.orden}${plazo}`
@@ -64,13 +75,30 @@ export function resolucionEtiqueta(item: ControlPruebaItem, allItems: ControlPru
   const r = resolucionVisual(item);
   if (r === 'completa') return 'Cumplido';
   if (r === 'vencida') {
-    if (usaFlujoOficio(item)) return etiquetaSinContestacion(item, allItems);
-    return 'Vencido / sin resultado';
-  }
-  if (r === 'parcial') {
     const sucesor = item.diligencia?.oficioSucesorId
       ? allItems.find((i) => i.id === item.diligencia?.oficioSucesorId)
       : null;
+    if (esCedulaIntimacionDocumental(item)) {
+      return sucesor
+        ? `Sin producción — reiteración en #${sucesor.orden}`
+        : 'Sin producción — pendiente reiteración de intimación';
+    }
+    if (esCedulaNotificacionAudiencia(item)) {
+      return sucesor
+        ? `Resultado negativo — reiterar en #${sucesor.orden}`
+        : 'Resultado negativo — pendiente nueva cédula';
+    }
+    return etiquetaSinContestacion(item, allItems);
+  }
+    if (r === 'parcial') {
+    const sucesor = item.diligencia?.oficioSucesorId
+      ? allItems.find((i) => i.id === item.diligencia?.oficioSucesorId)
+      : null;
+    if (esCedulaIntimacionDocumental(item)) {
+      return sucesor
+        ? `Documentación incompleta — nueva intimación en #${sucesor.orden}`
+        : 'Documentación incompleta — pendiente nueva intimación';
+    }
     return sucesor
       ? `Cumplido parcial — reiterar en #${sucesor.orden}`
       : 'Cumplido parcial — pendiente oficio de aclaración';
@@ -81,9 +109,36 @@ export function resolucionEtiqueta(item: ControlPruebaItem, allItems: ControlPru
       ? `Sin producción — reiteración en #${sucesor.orden}`
       : 'Sin producción — reiteración de intimación';
   }
+  if (esCedulaNotificacionAudiencia(item)) {
+    const sucesorCed = item.diligencia?.oficioSucesorId
+      ? allItems.find((i) => i.id === item.diligencia?.oficioSucesorId)
+      : null;
+    if (sucesorCed) {
+      return `Notificada — nueva cédula #${sucesorCed.orden}`;
+    }
+    if (item.diligencia?.oficioOrigenId) {
+      const origen = allItems.find((i) => i.id === item.diligencia?.oficioOrigenId);
+      const motivo = item.diligencia?.motivoPedido;
+      if (motivo === 'nueva_fecha') {
+        return origen ? `Nueva fecha — continúa #${origen.orden}` : 'Cédula por nueva fecha de audiencia';
+      }
+      return origen ? `Reiteración de #${origen.orden}` : 'Cédula de reiteración';
+    }
+    if (String(item.estado) === 'notificada' || String(item.estado) === 'librada_notificada') {
+      return 'Notificada — audiencia pendiente de realización';
+    }
+  }
+  if (usaFlujoOficio(item) && (String(item.estado) === 'no_contestado' || String(item.estado) === 'vencido')) {
+    return etiquetaSinContestacion(item, allItems);
+  }
   if (item.diligencia?.oficioOrigenId) {
     const origen = allItems.find((i) => i.id === item.diligencia?.oficioOrigenId);
     const motivo = item.diligencia?.motivoPedido;
+    if (esCedulaIntimacionDocumental(item) && motivo === 'nueva_intimacion') {
+      return origen
+        ? `Nueva intimación (documentación incompleta) — continúa #${origen.orden}`
+        : 'Nueva intimación — documentación incompleta';
+    }
     if (esCedulaIntimacionDocumental(item) && motivo === 'reiteracion') {
       return origen ? `Reiteración de intimación — continúa #${origen.orden}` : 'Reiteración de intimación';
     }
@@ -91,9 +146,6 @@ export function resolucionEtiqueta(item: ControlPruebaItem, allItems: ControlPru
       return origen ? `Reiteración de #${origen.orden}` : 'Oficio de reiteración';
     }
     return origen ? `Oficio aclaratorio de #${origen.orden}` : 'Oficio aclaratorio';
-  }
-  if (usaFlujoOficio(item) && (String(item.estado) === 'no_contestado' || String(item.estado) === 'vencido')) {
-    return etiquetaSinContestacion(item, allItems);
   }
   return null;
 }
@@ -107,10 +159,13 @@ export function resolucionBadgeClass(item: ControlPruebaItem): string {
     case 'vencida':
       return 'bg-red-100 text-red-900 border-red-300';
     default:
+      if (esCedulaNotificacionAudiencia(item)) {
+        return 'bg-sky-100 text-sky-900 border-sky-300';
+      }
       if (usaFlujoOficio(item) && (String(item.estado) === 'no_contestado' || String(item.estado) === 'vencido')) {
         return 'bg-orange-100 text-orange-900 border-orange-400';
       }
-      if (item.diligencia?.oficioOrigenId || item.diligencia?.oficioSucesorId) {
+      if (item.diligencia?.oficioOrigenId) {
         return 'bg-sky-100 text-sky-900 border-sky-300';
       }
       return '';

@@ -112,17 +112,24 @@ export function ControlPruebaAudienciaPruebaBlock({
                       placeholder="Nombre del testigo"
                       className="h-7 text-xs flex-1 min-w-[140px]"
                     />
-                    {fijada && testigo.nombre.trim() && cedula && String(cedula.estado) === 'resultado_negativo' && onReintentarCedula && (
+                    {fijada &&
+                      testigo.nombre.trim() &&
+                      cedula &&
+                      (String(cedula.estado) === 'resultado_negativo' ||
+                        String(cedula.estado) === 'notificada' ||
+                        String(cedula.estado) === 'librada_notificada') &&
+                      !cedula.diligencia?.oficioSucesorId &&
+                      onReintentarCedula && (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         className="h-7 text-[10px] shrink-0 border-red-300 text-red-800"
                         onClick={() => onReintentarCedula(testigo.nombre)}
-                        title="Cédula rebotada — generar nuevo intento de notificación"
+                        title="Nueva cédula: resultado negativo o audiencia no realizada"
                       >
                         <RotateCcw className="h-3 w-3 mr-0.5" />
-                        Reintentar
+                        {String(cedula.estado) === 'resultado_negativo' ? 'Reintentar' : 'Nueva cédula'}
                       </Button>
                     )}
                     {fijada && testigo.nombre.trim() && onCrearMandamiento && (
