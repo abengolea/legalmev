@@ -67,7 +67,7 @@ export const PARAMETER_CATALOG: ParameterCatalogEntry[] = [
         path: 'estado',
         label: 'Estado',
         type: 'select',
-        options: opts(DILIGENCIA_ESTADOS),
+        options: opts(DILIGENCIA_ESTADOS.filter((e) => e !== 'vencido')),
       },
       {
         path: 'diligencia.resultado',

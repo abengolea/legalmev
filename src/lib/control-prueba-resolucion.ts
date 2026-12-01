@@ -1,11 +1,13 @@
 import type { ControlPruebaItem } from '@/types/control-prueba';
+import { resolveCategoria } from '@/lib/control-prueba';
+import { usaFlujoOficio } from '@/lib/control-prueba-oficio';
 import { esCedulaIntimacionDocumental } from '@/lib/control-prueba-subprocesos';
 
 export type ResolucionVisual = 'completa' | 'parcial' | 'vencida' | null;
 
 const ESTADOS_CUMPLIDO: readonly string[] = [
   'cumplido',
-  'diligenciado',
+  'contestado',
   'notificada',
   'librada_notificada',
   'producida',
@@ -18,9 +20,31 @@ const ESTADOS_VENCIDO: readonly string[] = ['vencido', 'resultado_negativo'];
 export function resolucionVisual(item: ControlPruebaItem): ResolucionVisual {
   const estado = String(item.estado);
   if (estado === 'contestacion_parcial') return 'parcial';
-  if (ESTADOS_CUMPLIDO.includes(estado)) return 'completa';
   if (ESTADOS_VENCIDO.includes(estado)) return 'vencida';
+
+  const esPrueba = resolveCategoria(item) === 'prueba';
+  if (esPrueba) {
+    return estado === 'producida' ? 'completa' : null;
+  }
+
+  if (
+    usaFlujoOficio(item) &&
+    (estado === 'diligenciado' || estado === 'librada_notificada')
+  ) {
+    return null;
+  }
+  if (ESTADOS_CUMPLIDO.includes(estado)) return 'completa';
   return null;
+}
+
+function etiquetaSinContestacion(item: ControlPruebaItem, allItems: ControlPruebaItem[]): string {
+  const sucesor = item.diligencia?.oficioSucesorId
+    ? allItems.find((i) => i.id === item.diligencia?.oficioSucesorId)
+    : undefined;
+  const plazo = item.diligencia?.plazoVencido ? ' · plazo vencido' : '';
+  return sucesor
+    ? `Sin contestación — reiteración en #${sucesor.orden}${plazo}`
+    : `Sin contestación${plazo}`;
 }
 
 export function resolucionFilaClass(item: ControlPruebaItem): string {
@@ -39,7 +63,10 @@ export function resolucionFilaClass(item: ControlPruebaItem): string {
 export function resolucionEtiqueta(item: ControlPruebaItem, allItems: ControlPruebaItem[]): string | null {
   const r = resolucionVisual(item);
   if (r === 'completa') return 'Cumplido';
-  if (r === 'vencida') return 'Vencido / sin resultado';
+  if (r === 'vencida') {
+    if (usaFlujoOficio(item)) return etiquetaSinContestacion(item, allItems);
+    return 'Vencido / sin resultado';
+  }
   if (r === 'parcial') {
     const sucesor = item.diligencia?.oficioSucesorId
       ? allItems.find((i) => i.id === item.diligencia?.oficioSucesorId)
@@ -60,7 +87,13 @@ export function resolucionEtiqueta(item: ControlPruebaItem, allItems: ControlPru
     if (esCedulaIntimacionDocumental(item) && motivo === 'reiteracion') {
       return origen ? `Reiteración de intimación — continúa #${origen.orden}` : 'Reiteración de intimación';
     }
+    if (motivo === 'reiteracion') {
+      return origen ? `Reiteración de #${origen.orden}` : 'Oficio de reiteración';
+    }
     return origen ? `Oficio aclaratorio de #${origen.orden}` : 'Oficio aclaratorio';
+  }
+  if (usaFlujoOficio(item) && (String(item.estado) === 'no_contestado' || String(item.estado) === 'vencido')) {
+    return etiquetaSinContestacion(item, allItems);
   }
   return null;
 }
@@ -74,6 +107,9 @@ export function resolucionBadgeClass(item: ControlPruebaItem): string {
     case 'vencida':
       return 'bg-red-100 text-red-900 border-red-300';
     default:
+      if (usaFlujoOficio(item) && (String(item.estado) === 'no_contestado' || String(item.estado) === 'vencido')) {
+        return 'bg-orange-100 text-orange-900 border-orange-400';
+      }
       if (item.diligencia?.oficioOrigenId || item.diligencia?.oficioSucesorId) {
         return 'bg-sky-100 text-sky-900 border-sky-300';
       }

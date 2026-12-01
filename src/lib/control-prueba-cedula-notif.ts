@@ -84,6 +84,12 @@ export const OFICIO_ELECTRONICO_ESTADO_STYLE: Record<string, EstadoStyle> = {
     label: 'Observado',
   },
   contestacion_parcial: CEDULA_NOTIF_ESTADO_STYLE.contestacion_parcial,
+  no_contestado: {
+    label: 'Sin contestación',
+    badgeClass: 'bg-orange-100 text-orange-900 border-orange-400',
+    rowClass: 'border-l-orange-500 bg-orange-50/40',
+    dotClass: 'bg-orange-500',
+  },
   librada_notificada: {
     ...CEDULA_NOTIF_ESTADO_STYLE.librada_notificada,
     label: 'Librado y notificado',
@@ -169,7 +175,7 @@ export function estadosTerminalesComunicacion(
   item: Pick<ControlPruebaItem, 'diligencia' | 'tipo' | 'estado'>,
 ): readonly string[] {
   if (item.tipo === 'oficio_electronico') {
-    return ['librada_notificada', 'cumplido'];
+    return ['cumplido', 'contestacion_parcial'];
   }
   if (esComunicacionElectronica(item)) {
     return ['librada_notificada'];
@@ -211,10 +217,16 @@ const COMUNICACION_A_GENERICO: Record<string, string> = {
   resultado_negativo: 'vencido',
   librada_notificada: 'diligenciado',
   cumplido: 'cumplido',
+  no_contestado: 'no_contestado',
 };
 
 export function migrateEstadoComunicacion(estado: string, tipo?: string): string {
-  if (tipo === 'oficio_electronico' && estado === 'cumplido') return 'cumplido';
+  if (tipo === 'oficio_electronico') {
+    if (estado === 'cumplido') return 'cumplido';
+    if (estado === 'vencido' || estado === 'resultado_negativo' || estado === 'no_contestado') {
+      return 'no_contestado';
+    }
+  }
   return LEGACY_A_COMUNICACION[estado] ?? estado;
 }
 

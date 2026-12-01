@@ -7,7 +7,7 @@ const ESTADO_DILIGENCIA_A_INFORMATIVA: Record<string, string> = {
   pendiente_realizacion: 'pendiente',
   librado: 'librado',
   librada: 'librado',
-  librada_notificada: 'producida',
+  librada_notificada: 'diligenciado',
   diligenciado: 'diligenciado',
   enviado: 'presentado',
   presentada: 'presentado',
@@ -16,16 +16,17 @@ const ESTADO_DILIGENCIA_A_INFORMATIVA: Record<string, string> = {
   observada: 'observado',
   contestacion_parcial: 'contestacion_parcial',
   cumplido: 'producida',
-  vencido: 'vencido',
-  notificada: 'producida',
-  resultado_negativo: 'vencido',
+  vencido: 'no_contestado',
+  no_contestado: 'no_contestado',
+  notificada: 'diligenciado',
+  resultado_negativo: 'no_contestado',
   valoracion_judicial: 'valoracion_judicial',
   // Legacy prueba
   pendiente_produccion: 'pendiente',
   postpuesta_juez: 'pendiente',
   producida: 'producida',
   desistida: 'desistida',
-  no_admitida: 'vencido',
+  no_admitida: 'no_contestado',
 };
 
 function esPuenteInformativaAutenticidad(item: ControlPruebaItem): boolean {
@@ -59,7 +60,7 @@ export function esOficioSueltoInformativa(item: ControlPruebaItem): boolean {
   return parte === 'actor' || parte === 'demandado' || parte === 'tercero';
 }
 
-function coerceEstadoInformativa(estado: string): string {
+export function coerceEstadoInformativa(estado: string): string {
   const mapped = ESTADO_DILIGENCIA_A_INFORMATIVA[estado] ?? estado;
   if ((INFORMATIVA_ESTADOS as readonly string[]).includes(mapped)) return mapped;
   return 'pendiente';

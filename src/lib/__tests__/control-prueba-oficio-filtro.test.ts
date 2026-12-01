@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { ControlPruebaItem } from '@/types/control-prueba';
 import {
   completarArbolFiltroEstado,
+  estadosParaItem,
+  getEstadoConfig,
+  itemPendienteDeControl,
   pasaFiltroEstadoProduccion,
 } from '@/lib/control-prueba';
 import { estadoAgregadoPruebaChip } from '@/lib/control-prueba-pericial-movimientos';
@@ -64,5 +67,52 @@ describe('filtro: oficio diligenciado va a pendientes, no a producida', () => {
       'producida',
     );
     expect(producidas.map((i) => i.id)).toEqual(['doc-1']);
+  });
+});
+
+describe('filtro: oficio / informativa sin contestación no cierra la prueba', () => {
+  const oficioSinContestacion: ControlPruebaItem = {
+    id: 'of-nc',
+    orden: 1,
+    categoria: 'diligencia',
+    tipo: 'oficio',
+    descripcion: 'Oficio Banco Galicia',
+    ofrecidaPor: 'actor',
+    estado: 'no_contestado',
+    diligencia: { destinatario: 'Banco Galicia' },
+  };
+
+  const informativaSinContestacion: ControlPruebaItem = {
+    id: 'inf-nc',
+    orden: 1,
+    categoria: 'prueba',
+    tipo: 'informativa',
+    descripcion: 'Informe DPPJ',
+    ofrecidaPor: 'actor',
+    estado: 'no_contestado',
+    diligencia: { destinatario: 'DPPJ' },
+  };
+
+  it('oficio sin contestación sigue pendiente de control y de producción', () => {
+    expect(itemPendienteDeControl(oficioSinContestacion)).toBe(true);
+    expect(pasaFiltroEstadoProduccion(oficioSinContestacion, 'pendiente_produccion')).toBe(true);
+    expect(pasaFiltroEstadoProduccion(oficioSinContestacion, 'producida')).toBe(false);
+    expect(estadoAgregadoPruebaChip(oficioSinContestacion)).toBe('pendiente_produccion');
+    expect(getEstadoConfig('diligencia', 'no_contestado', oficioSinContestacion).label).toBe(
+      'Sin contestación',
+    );
+    expect(estadosParaItem(oficioSinContestacion)).toContain('no_contestado');
+    expect(estadosParaItem(oficioSinContestacion)).not.toContain('vencido');
+  });
+
+  it('informativa sin contestación sigue en Pend. producción y no ofrece Vencido', () => {
+    expect(pasaFiltroEstadoProduccion(informativaSinContestacion, 'pendiente_produccion')).toBe(true);
+    expect(pasaFiltroEstadoProduccion(informativaSinContestacion, 'producida')).toBe(false);
+    expect(estadoAgregadoPruebaChip(informativaSinContestacion)).toBe('pendiente_produccion');
+    expect(estadosParaItem(informativaSinContestacion)).toContain('no_contestado');
+    expect(estadosParaItem(informativaSinContestacion)).not.toContain('vencido');
+    expect(getEstadoConfig('prueba', 'no_contestado', informativaSinContestacion).label).toBe(
+      'Sin contestación',
+    );
   });
 });

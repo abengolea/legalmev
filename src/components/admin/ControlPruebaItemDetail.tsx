@@ -18,7 +18,8 @@ import {
   getMedioCedulaNotificacion,
   patchMedioCedulaNotificacion,
 } from '@/lib/control-prueba-cedula-notif';
-import { esPruebaInformativa, usaFlujoOficio, oficioRelacionadoLabel } from '@/lib/control-prueba-oficio';
+import { esPruebaInformativa, usaFlujoOficio } from '@/lib/control-prueba-oficio';
+import { ControlPruebaOficioCadena } from '@/components/admin/ControlPruebaOficioCadena';
 import { requiereFlujoDocumentalEnPoder, esOficioInformativaAutenticidad } from '@/lib/control-prueba-documental-poder';
 import {
   esConstatacionJudicialVinculada,
@@ -503,103 +504,13 @@ export function ControlPruebaItemDetail({
             </div>
           )}
           {usaFlujoOficio(item) && (
-            <div className="sm:col-span-2 space-y-2">
-              {item.diligencia?.oficioOrigenId && (
-                <p className="text-[10px] text-muted-foreground">
-                  Reiteración de{' '}
-                  {onFocusItem ? (
-                    <button
-                      type="button"
-                      className="text-primary underline"
-                      onClick={() => onFocusItem(item.diligencia!.oficioOrigenId!)}
-                    >
-                      {oficioRelacionadoLabel(
-                        item,
-                        allItems.find((i) => i.id === item.diligencia?.oficioOrigenId) ?? item,
-                      )}
-                    </button>
-                  ) : (
-                    'oficio anterior'
-                  )}
-                </p>
-              )}
-              {item.estado === 'contestacion_parcial' && (
-                <div className="rounded-lg border border-fuchsia-200 bg-fuchsia-50/50 p-3 space-y-2">
-                  <p className="text-[10px] text-fuchsia-900">
-                    Contestación parcial registrada.
-                    {item.diligencia?.oficioSucesorId
-                      ? ' El oficio de aclaración vinculado está en Comunicaciones.'
-                      : ' Al marcar este estado se crea el oficio de aclaración automáticamente.'}
-                  </p>
-                  {item.diligencia?.oficioSucesorId ? (
-                    <p className="text-[10px]">
-                      Oficio de aclaración:{' '}
-                      {onFocusItem && (
-                        <button
-                          type="button"
-                          className="text-primary underline font-medium"
-                          onClick={() => onFocusItem(item.diligencia!.oficioSucesorId!)}
-                        >
-                          {oficioRelacionadoLabel(
-                            item,
-                            allItems.find((i) => i.id === item.diligencia?.oficioSucesorId) ?? item,
-                          )}
-                        </button>
-                      )}
-                    </p>
-                  ) : onCrearOficioAclaracion ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs border-fuchsia-300"
-                      onClick={() => onCrearOficioAclaracion(item.id)}
-                    >
-                      <Plus className="h-3.5 w-3.5 mr-1" />
-                      Crear oficio con aclaraciones
-                    </Button>
-                  ) : null}
-                </div>
-              )}
-              {item.estado === 'vencido' && (
-                <div className="rounded-lg border border-red-200 bg-red-50/50 p-3 space-y-2">
-                  <p className="text-[10px] text-red-900">
-                    Sin respuesta dentro del plazo.
-                    {item.diligencia?.oficioSucesorId
-                      ? ' El oficio de reiteración vinculado está en Comunicaciones.'
-                      : ' Al marcar este estado se crea el oficio de reiteración automáticamente.'}
-                  </p>
-                  {item.diligencia?.oficioSucesorId ? (
-                    <p className="text-[10px]">
-                      Oficio de reiteración:{' '}
-                      {onFocusItem && (
-                        <button
-                          type="button"
-                          className="text-primary underline font-medium"
-                          onClick={() => onFocusItem(item.diligencia!.oficioSucesorId!)}
-                        >
-                          {oficioRelacionadoLabel(
-                            item,
-                            allItems.find((i) => i.id === item.diligencia?.oficioSucesorId) ?? item,
-                          )}
-                        </button>
-                      )}
-                    </p>
-                  ) : onCrearOficioReiteracion ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs border-red-300"
-                      onClick={() => onCrearOficioReiteracion(item.id)}
-                    >
-                      <Plus className="h-3.5 w-3.5 mr-1" />
-                      Crear oficio de reiteración
-                    </Button>
-                  ) : null}
-                </div>
-              )}
-            </div>
+            <ControlPruebaOficioCadena
+              item={item}
+              allItems={allItems}
+              onFocusItem={onFocusItem}
+              onCrearOficioAclaracion={onCrearOficioAclaracion}
+              onCrearOficioReiteracion={onCrearOficioReiteracion}
+            />
           )}
           {item.tipo === 'cedula' && !esCedulaNotificacionAudiencia(item) && (
             <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50/40 px-3 py-2">

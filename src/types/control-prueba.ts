@@ -37,8 +37,9 @@ export const DILIGENCIA_ESTADOS = [
   'observado',
   'librado',
   'diligenciado',
-  'contestado',
   'contestacion_parcial',
+  'no_contestado',
+  'contestado',
   'cumplido',
   'vencido',
 ] as const;
@@ -54,8 +55,8 @@ export const INFORMATIVA_ESTADOS = [
   'librado',
   'diligenciado',
   'contestacion_parcial',
+  'no_contestado',
   'producida',
-  'vencido',
   'valoracion_judicial',
   'desistida',
 ] as const;
@@ -84,12 +85,13 @@ export const CEDULA_NOTIF_ESTADOS_ELECTRONICA = [
   'librada_notificada',
 ] as const;
 
-/** Estados — oficio electrónico (incluye contestación parcial → nuevo oficio) */
+/** Estados — oficio electrónico (incluye no contestado / parcial → nuevo oficio) */
 export const OFICIO_ELECTRONICO_ESTADOS = [
   'pendiente_realizacion',
   'presentada',
   'observada',
   'contestacion_parcial',
+  'no_contestado',
   'librada_notificada',
   'cumplido',
 ] as const;
@@ -353,15 +355,19 @@ export type DiligenciaMeta = {
   fechaDiligenciamiento?: string | null;
   /** Plazo para contestación del oficiado */
   plazoContestacion?: string | null;
+  /** true si el plazo de contestación ya corrió (dato; el estado del pedido es no_contestado). */
+  plazoVencido?: boolean;
   resultado?: string;
   pruebaVinculadaId?: string | null;
   plantillaTexto?: string | null;
   /** Cédula de notificación de audiencia: papel vs electrónica (define estados disponibles) */
   medioNotificacion?: CedulaNotifMedio;
-  /** Oficio anterior cuando este es reiteración por contestación parcial */
+  /** Oficio anterior cuando este es reiteración / aclaración */
   oficioOrigenId?: string | null;
-  /** Oficio nuevo pedido por aclaraciones tras contestación parcial */
+  /** Oficio nuevo pedido por no contestado o contestación parcial */
   oficioSucesorId?: string | null;
+  /** Rol de este pedido en la cadena de oficios */
+  motivoPedido?: 'inicial' | 'reiteracion' | 'aclaracion' | 'nueva_fecha';
 };
 
 export type PericialMeta = {

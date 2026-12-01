@@ -349,6 +349,7 @@ export function ControlPruebaItemsTable({
                                 'contestacion_parcial',
                                 'producida',
                                 'cumplido',
+                                'no_contestado',
                                 'vencido',
                                 'valoracion_judicial',
                                 'desistida',
@@ -577,6 +578,18 @@ export function ControlPruebaItemsTable({
                           onClick={() => onFocusItem(item.diligencia!.oficioSucesorId!)}
                         >
                           Ver aclaración →
+                        </Button>
+                      )}
+                      {(item.estado === 'no_contestado' || item.estado === 'vencido') &&
+                        item.diligencia?.oficioSucesorId &&
+                        onFocusItem && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-auto p-0 text-[10px] text-fuchsia-800"
+                          onClick={() => onFocusItem(item.diligencia!.oficioSucesorId!)}
+                        >
+                          Ver pedido nuevo →
                         </Button>
                       )}
                       {item.vinculo?.rol === 'cedula_intimacion_documental' &&

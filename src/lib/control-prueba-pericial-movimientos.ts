@@ -461,6 +461,7 @@ function incluyeEnFiltroPendienteProduccion(item: ControlPruebaItem): boolean {
     estado === 'puntos_trasladados' ||
     estado === 'diligenciado' ||
     estado === 'librado' ||
+    estado === 'no_contestado' ||
     estado === 'contestacion_parcial' ||
     estado === 'ordenada' ||
     estado === 'fecha_fijada' ||

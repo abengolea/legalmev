@@ -72,7 +72,10 @@ import {
   estadosParaTramiteRogatorio,
   normalizeRogatorio,
 } from '@/lib/control-prueba-rogatorio';
-import { migrateExpedienteInformativaAOficio } from '@/lib/control-prueba-informativa-migrate';
+import {
+  coerceEstadoInformativa,
+  migrateExpedienteInformativaAOficio,
+} from '@/lib/control-prueba-informativa-migrate';
 import { migrateModeloAudienciaPrueba } from '@/lib/control-prueba-audiencia-migrate';
 import {
   consolidarAutenticidadDocumentalExpediente,
@@ -305,6 +308,12 @@ const DILIGENCIA_ESTADO_STYLE: Record<string, EstadoStyle> = {
     rowClass: 'border-l-emerald-500 bg-emerald-50/50',
     dotClass: 'bg-emerald-500',
   },
+  no_contestado: {
+    label: 'Sin contestación',
+    badgeClass: 'bg-orange-100 text-orange-900 border-orange-400',
+    rowClass: 'border-l-orange-500 bg-orange-50/40',
+    dotClass: 'bg-orange-500',
+  },
   vencido: {
     label: 'Vencido',
     badgeClass: 'bg-red-100 text-red-800 border-red-300',
@@ -480,8 +489,6 @@ export function itemPendienteDeControl(item: ControlPruebaItem): boolean {
         'cumplido',
         'contestado',
         'producida',
-        'no_contestado',
-        'contestacion_parcial',
         'valoracion_judicial',
         'desistida',
       ];
@@ -520,6 +527,7 @@ const ESTADOS_PRUEBA_ABIERTOS_EN_PEND_PRODUCCION = new Set([
   'puntos_trasladados',
   'diligenciado',
   'librado',
+  'no_contestado',
   'contestacion_parcial',
 ]);
 
@@ -686,7 +694,14 @@ export function estadosParaItem(item: ControlPruebaItem): readonly string[] {
   if (esTramiteSedeRogatoria(item)) return estadosParaTramiteRogatorio();
   if (esMovimientoPericial(item)) return estadosParaMovimientoPericial(item);
   if (usaEstadosComunicacionEspeciales(item)) return estadosComunicacion(item);
-  return ESTADOS_POR_CATEGORIA[resolveCategoria(item)];
+  if (usaFlujoOficio(item)) {
+    return DILIGENCIA_ESTADOS.filter((e) => e !== 'vencido');
+  }
+  const estados = ESTADOS_POR_CATEGORIA[resolveCategoria(item)];
+  if (resolveCategoria(item) === 'diligencia') {
+    return estados.filter((e) => e !== 'no_contestado');
+  }
+  return estados;
 }
 
 export function resolveCategoria(item: ControlPruebaItem): ItemCategoria {
@@ -868,7 +883,9 @@ function migrateEstadoDiligenciaGenerica(
   item: Pick<ControlPruebaItem, 'categoria' | 'tipo'>,
 ): string {
   if (item.categoria !== 'diligencia' || usaEstadosComunicacionEspeciales(item)) return estado;
-  return ESTADOS_DILIGENCIA_LEGACY[estado] ?? estado;
+  const mapped = ESTADOS_DILIGENCIA_LEGACY[estado] ?? estado;
+  if (usaFlujoOficio(item) && mapped === 'vencido') return 'no_contestado';
+  return mapped;
 }
 
 function normalizeSubtareas(raw: unknown): ItemSubtarea[] | undefined {
@@ -924,12 +941,20 @@ function normalizeDiligencia(raw: unknown): DiligenciaMeta | undefined {
     fechaLibramiento: d.fechaLibramiento || null,
     fechaDiligenciamiento: d.fechaDiligenciamiento || null,
     plazoContestacion: d.plazoContestacion || null,
+    plazoVencido: Boolean(d.plazoVencido) || undefined,
     resultado: d.resultado?.trim(),
     pruebaVinculadaId: d.pruebaVinculadaId || null,
     plantillaTexto: d.plantillaTexto || null,
     medioNotificacion: d.medioNotificacion === 'electronica' ? 'electronica' : d.medioNotificacion === 'papel' ? 'papel' : undefined,
     oficioOrigenId: d.oficioOrigenId || null,
     oficioSucesorId: d.oficioSucesorId || null,
+    motivoPedido:
+      d.motivoPedido === 'reiteracion' ||
+      d.motivoPedido === 'aclaracion' ||
+      d.motivoPedido === 'inicial' ||
+      d.motivoPedido === 'nueva_fecha'
+        ? d.motivoPedido
+        : undefined,
   };
 }
 
@@ -1062,14 +1087,20 @@ export function normalizeItems(items: ControlPruebaItem[] | undefined): ControlP
           : categoria === 'diligencia'
             ? migrateEstadoDiligenciaGenerica(estadoRaw, { categoria, tipo })
             : estadoRaw;
+      const estadoOficio =
+        tipo === 'informativa'
+          ? coerceEstadoInformativa(estadoMigrated)
+          : (tipo === 'oficio' || tipo === 'oficio_electronico') && estadoMigrated === 'vencido'
+            ? 'no_contestado'
+            : estadoMigrated;
       const estado = isValidEstadoForItem({
         categoria,
         tipo,
-        estado: estadoMigrated,
+        estado: estadoOficio,
         vinculo: normalizeVinculo(item.vinculo),
         diligencia: normalizeDiligencia(item.diligencia),
       })
-        ? estadoMigrated
+        ? estadoOficio
         : defaultEstadoForItem(categoria, tipo);
       const normalized: ControlPruebaItem = {
         id: item.id || crypto.randomUUID(),
@@ -1185,6 +1216,10 @@ export function countDiligenciasPendientes(items: ControlPruebaItem[]): number {
     'observada',
     'retirada',
     'pendiente_diligenciamiento',
+    'librado',
+    'diligenciado',
+    'librada_notificada',
+    'no_contestado',
   ]);
   return items.filter(
     (i) => resolveCategoria(i) === 'diligencia' && pendientes.has(String(i.estado)),

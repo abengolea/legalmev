@@ -6,6 +6,7 @@ import {
   usaEstadosComunicacionEspeciales,
 } from '@/lib/control-prueba-cedula-notif';
 import { ESTADOS_CIERRE_PRUEBA } from '@/lib/control-prueba-cierre';
+import { usaFlujoOficio } from '@/lib/control-prueba-oficio';
 
 export type AlertaNivel = 'rojo' | 'amarillo' | 'verde' | 'gris';
 
@@ -44,12 +45,24 @@ const ESTADOS_TERMINALES: Record<ItemCategoria, readonly string[]> = {
 };
 
 function itemRequiereSeguimiento(item: ControlPruebaItem): boolean {
+  const estado = String(item.estado);
+  if (usaFlujoOficio(item)) {
+    if (
+      estado === 'contestacion_parcial' ||
+      estado === 'contestado' ||
+      estado === 'cumplido' ||
+      estado === 'producida' ||
+      item.diligencia?.oficioSucesorId
+    ) {
+      return false;
+    }
+  }
   const cat = resolveCategoria(item);
   if (usaEstadosComunicacionEspeciales(item)) {
-    return !estadosTerminalesComunicacion(item).includes(String(item.estado));
+    return !estadosTerminalesComunicacion(item).includes(estado);
   }
   const terminales = ESTADOS_TERMINALES[cat];
-  return !terminales.includes(String(item.estado));
+  return !terminales.includes(estado);
 }
 
 export function evaluarNivelAlerta(diasHabiles: number | null, tieneFecha: boolean): AlertaNivel {
