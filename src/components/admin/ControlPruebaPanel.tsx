@@ -69,7 +69,12 @@ import {
   oficioPlazoVencido,
   usaFlujoOficio,
 } from '@/lib/control-prueba-oficio';
-import { crearMovimientoPericial, estadoAgregadoPruebaChip, itemVisibleConFiltroEstado } from '@/lib/control-prueba-pericial-movimientos';
+import {
+  crearMovimientoPericial,
+  estadoAgregadoPruebaChip,
+  evaluarSubProcesosPericial,
+  itemVisibleConFiltroEstado,
+} from '@/lib/control-prueba-pericial-movimientos';
 import { patchEstadoPruebaOfrecida, esCierrePrueba } from '@/lib/control-prueba-cierre';
 import type { TipoTramitePericial, RogatorioHito } from '@/types/control-prueba';
 import {
@@ -1393,6 +1398,15 @@ export function ControlPruebaPanel() {
         );
       }
 
+      const resultPericial = evaluarSubProcesosPericial({
+        items: resultItems,
+        itemId: id,
+        itemAnterior: anterior,
+        patch,
+      });
+      resultItems = resultPericial.items;
+      alertasSubproceso.push(...resultPericial.alertas);
+
       if (resultItems.length !== prev.length) {
         return resultItems.map((item, index) => ({ ...item, orden: index + 1 }));
       }
@@ -1606,14 +1620,19 @@ export function ControlPruebaPanel() {
 
   const addMovimientoPericial = (parentId: string, rol: TipoTramitePericial) => {
     let creado = false;
+    let alertas: string[] = [];
     setDraftItems((prev) => {
       const result = crearMovimientoPericial(prev, parentId, rol);
       if (!result.creado) return prev;
       creado = true;
+      alertas = result.alertas;
       return result.items.map((item, index) => ({ ...item, orden: index + 1 }));
     });
     if (creado) {
-      toast({ title: 'Movimiento pericial agregado' });
+      toast({
+        title: 'Movimiento pericial agregado',
+        description: alertas[0],
+      });
       handleFocusItem(parentId);
     }
   };

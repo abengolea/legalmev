@@ -243,6 +243,10 @@ export const PARAMETER_CATALOG: ParameterCatalogEntry[] = [
     id: 'tramite-pericial',
     categoria: 'tramite',
     tipos: [
+      'aceptacion_cargo',
+      'no_acepta_cargo',
+      'pedido_remocion',
+      'remocion_perito',
       'impugnacion_informe',
       'aclaracion_perito',
       'dictamen_complementario',

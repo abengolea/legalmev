@@ -206,6 +206,10 @@ export const TIPO_LABELS: Record<string, string> = {
   audiencia_preliminar: 'Audiencia preliminar',
   audiencia_vista: 'Audiencia de vista',
   otra_audiencia: 'Otra audiencia',
+  aceptacion_cargo: 'Aceptado el cargo',
+  no_acepta_cargo: 'Perito no acepta cargo',
+  pedido_remocion: 'Pedido de remoción',
+  remocion_perito: 'Perito removido',
   impugnacion_informe: 'Impugnación al informe',
   aclaracion_perito: 'Aclaraciones del perito',
   dictamen_complementario: 'Dictamen complementario',
@@ -354,14 +358,14 @@ export function getEstadoConfig(categoria: ItemCategoria, estado: string, item?:
   if (item?.tipo === 'oficio_electronico' && estado in OFICIO_ELECTRONICO_ESTADO_STYLE) {
     return OFICIO_ELECTRONICO_ESTADO_STYLE[estado];
   }
+  if (item?.tipo === 'pericial' && estado in PERICIAL_ESTADO_STYLE) {
+    return PERICIAL_ESTADO_STYLE[estado];
+  }
   if (estado in CEDULA_NOTIF_ESTADO_STYLE) {
     return CEDULA_NOTIF_ESTADO_STYLE[estado];
   }
   if (estado in TRAMITE_ESTADO_STYLE) {
     return TRAMITE_ESTADO_STYLE[estado];
-  }
-  if (item?.tipo === 'pericial' && estado in PERICIAL_ESTADO_STYLE) {
-    return PERICIAL_ESTADO_STYLE[estado];
   }
   if (categoria === 'tramite' && item && esMovimientoPericial(item)) {
     const style = TRAMITE_ESTADO_STYLE[estado];
@@ -506,6 +510,14 @@ const ESTADOS_PRUEBA_ABIERTOS_EN_PEND_PRODUCCION = new Set([
   'exhibicion_parcial',
   'apercibimiento_en_contra',
   'autenticidad_impugnada',
+  'dictamen_presentado',
+  'en_discusion',
+  'perito_designado',
+  'cargo_aceptado',
+  'cargo_no_aceptado',
+  'pedido_remocion',
+  'perito_removido',
+  'puntos_trasladados',
   'diligenciado',
   'librado',
   'contestacion_parcial',
@@ -705,7 +717,9 @@ export function defaultEstadoForItem(categoria: ItemCategoria, tipo?: string): C
   if (tipo === 'documental_en_poder') return 'pendiente_produccion';
   if (tipo === 'constatacion_judicial') return 'pendiente_produccion';
   if (tipo === 'informativa') return 'pendiente';
-  if (tipo === 'impugnacion_informe') return 'presentada';
+  if (tipo === 'impugnacion_informe' || tipo === 'pedido_remocion') return 'presentada';
+  if (tipo === 'aceptacion_cargo') return 'aceptado';
+  if (tipo === 'remocion_perito') return 'cumplida';
   if (tipo && usaEstadosComunicacionEspeciales({ categoria: 'diligencia', tipo })) {
     return 'pendiente_realizacion';
   }

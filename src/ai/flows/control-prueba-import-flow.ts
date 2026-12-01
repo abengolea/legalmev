@@ -23,6 +23,10 @@ const ESTADOS_SUGERIDOS_IMPORT = [
   'no_admitida',
   // Pericial
   'perito_designado',
+  'cargo_aceptado',
+  'cargo_no_aceptado',
+  'pedido_remocion',
+  'perito_removido',
   'puntos_trasladados',
   'dictamen_presentado',
   'en_discusion',
@@ -92,7 +96,7 @@ const ControlItemSchema = z.object({
     .enum(ESTADOS_SUGERIDOS_IMPORT)
     .optional()
     .describe(
-      'Estado más avanzado que conste. documental acompañada sin impugnación → producida. autenticidad impugnada → autenticidad_impugnada. documental_en_poder: intimación → intimacion_ordenada; parcial → exhibicion_parcial; apercibimiento → apercibimiento_en_contra. confesional/testimonial con fecha → audiencia_fijada. informativa: pendiente|presentado|observado|librado|diligenciado|contestacion_parcial|producida (NUNCA contestado ni cumplido). pericial: pendiente_produccion|perito_designado|puntos_trasladados|dictamen_presentado|en_discusion|producida. diligencia: pendiente|presentado|librado|diligenciado|contestado|cumplido. cédula/oficio electrónico: pendiente_realizacion|presentada|librada|notificada|librada_notificada.',
+      'Estado más avanzado que conste. documental acompañada sin impugnación → producida. autenticidad impugnada → autenticidad_impugnada. documental_en_poder: intimación → intimacion_ordenada; parcial → exhibicion_parcial; apercibimiento → apercibimiento_en_contra. confesional/testimonial con fecha → audiencia_fijada. informativa: pendiente|presentado|observado|librado|diligenciado|contestacion_parcial|producida (NUNCA contestado ni cumplido). pericial: pendiente_produccion|perito_designado|cargo_aceptado|cargo_no_aceptado|pedido_remocion|perito_removido|puntos_trasladados|dictamen_presentado|en_discusion|producida. diligencia: pendiente|presentado|librado|diligenciado|contestado|cumplido. cédula/oficio electrónico: pendiente_realizacion|presentada|librada|notificada|librada_notificada.',
     ),
   impugnacionAutenticidad: z
     .boolean()
@@ -233,7 +237,7 @@ Extraé ítems **únicamente** de:
 - Impugnaciones a informes periciales, descargos del perito (van como trámite interno si ya existe la pericia; no crear ítems sueltos de “impugna”)
 - Solicitudes al tribunal ("solicita reiteración", "solicita resolución integral")
 - **Documental que una parte acompaña durante el trámite** (ej. "actor acompaña anexo", "acompaña contestación de oficio") — NO es prueba ofrecida en apertura
-- Presentación de dictamen pericial ya producido (actualizá el estado de la pericia madre a dictamen_presentado / producida; no creés ítem nuevo)
+- Presentación de dictamen pericial (actualizá la pericia madre a **dictamen_presentado**, NO a producida; no creés ítem nuevo)
 - **Documentación formal / instrumental (NO sustancial al objeto del juicio)** — EXCLUIR siempre:
   - Fotocopias o copias de DNI / documento de identidad de las partes o letrados
   - Constancia de CUIT / CUIL del abogado o del estudio
@@ -287,7 +291,7 @@ ofrecidaPor: **actor o demandado** (quien ofreció el medio). Excepción: perici
 **D) pericial, inspeccion, constatacion_judicial, otra** — Según auto de apertura.
 - **constatacion_judicial**: medio probatorio donde el tribunal (actuario) o juez delegado constata un hecho (p. ej. autenticidad de sitio web). Modo directo en el juzgado vs delegado (mandamiento / oficio de justicia). ofrecidaPor: quien la ofreció.
 - "pericia de oficio", "pericia médica de oficio", "experticia de oficio", "experticia técnica", "pericia contable" = prueba **pericial** (categoria=prueba, tipo=pericial). **NO** es diligencia tipo oficio ni informativa.
-- Estados pericial: pendiente_produccion → perito_designado → puntos_trasladados → dictamen_presentado → en_discusion → valoracion_judicial / producida. Usá el más avanzado que conste en autos.
+- Estados pericial: pendiente_produccion → perito_designado → cargo_aceptado (o cargo_no_aceptado → pedido_remocion → perito_removido) → puntos_trasladados → dictamen_presentado → en_discusion → valoracion_judicial / producida. Si el perito aceptó el cargo → **cargo_aceptado**. Si no aceptó / hay intimación a aceptar → **cargo_no_aceptado**. Si pidieron o dispusieron remoción → **pedido_remocion** / **perito_removido**. Dictamen presentado **no** es producida (falta discusión/valoración). Usá el más avanzado que conste en autos. **PROHIBIDO** crear a mano la cédula de intimación al perito: el sistema la crea sola cuando el estado es cargo_no_aceptado.
 
 **E) confesional y testimonial (MODELO B — muy importante)**
 - Son **prueba ofrecida**: categoria=**prueba**, tipo=confesional | testimonial. Van en el bloque Prueba, NO en Audiencias fijadas.

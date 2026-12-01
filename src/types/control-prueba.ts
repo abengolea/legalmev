@@ -16,6 +16,10 @@ export const PRUEBA_ESTADOS = [
 export const PERICIAL_ESTADOS = [
   'pendiente_produccion',
   'perito_designado',
+  'cargo_aceptado',
+  'cargo_no_aceptado',
+  'pedido_remocion',
+  'perito_removido',
   'puntos_trasladados',
   'dictamen_presentado',
   'en_discusion',
@@ -128,8 +132,12 @@ export type TipoMejorProveer = (typeof TIPOS_MEJOR_PROVEER)[number];
 export const ITEM_CATEGORIAS = ['prueba', 'diligencia', 'audiencia', 'tramite', 'mejor_proveer'] as const;
 export type ItemCategoria = (typeof ITEM_CATEGORIAS)[number];
 
-/** Movimientos vinculados a prueba pericial (impugnaciones, aclaraciones, dictámenes) */
+/** Movimientos vinculados a prueba pericial (cargo, remoción, impugnaciones, dictámenes) */
 export const TIPOS_TRAMITE_PERICIAL = [
+  'aceptacion_cargo',
+  'no_acepta_cargo',
+  'pedido_remocion',
+  'remocion_perito',
   'impugnacion_informe',
   'aclaracion_perito',
   'dictamen_complementario',
@@ -174,6 +182,14 @@ export const IMPUGNACION_INFORME_ESTADOS = [
 export const ACLARACION_DICTAMEN_ESTADOS = ['pendiente', 'presentada', 'impugnada'] as const;
 
 export const TRASLADO_PUNTOS_ESTADOS = ['pendiente', 'presentada', 'cumplida'] as const;
+
+export const ACEPTACION_CARGO_ESTADOS = ['pendiente', 'aceptado'] as const;
+
+export const NO_ACEPTA_CARGO_ESTADOS = ['pendiente', 'intimado'] as const;
+
+export const PEDIDO_REMOCION_ESTADOS = ['presentada', 'concedida', 'rechazada'] as const;
+
+export const REMOCION_PERITO_ESTADOS = ['pendiente', 'cumplida'] as const;
 
 export const TIPOS_PRUEBA = [
   'documental',
@@ -254,6 +270,11 @@ export const SUBPROCESO_ROLES = [
   'informativa_autenticidad',
   'cedula_intimacion_documental',
   'notificacion_perito',
+  'cedula_intimacion_cargo',
+  'aceptacion_cargo',
+  'no_acepta_cargo',
+  'pedido_remocion',
+  'remocion_perito',
   'traslado_puntos',
   'exhorto_pericia',
   'oficio_ley_22172',

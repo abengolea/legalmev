@@ -12,6 +12,7 @@ import {
   CEDULA_NOTIF_ESTADOS_PAPEL,
 } from '@/types/control-prueba';
 import { evaluarSubProcesosAutomaticos } from '@/lib/control-prueba-subprocesos';
+import { evaluarSubProcesosPericial } from '@/lib/control-prueba-pericial-movimientos';
 import { constaDesistimientoPrueba } from '@/lib/control-prueba-cierre';
 
 const ESTADOS_PRUEBA_IMPORT = new Set<string>(PRUEBA_ESTADOS);
@@ -344,6 +345,17 @@ export function aplicarSubprocesosPostImport(items: ControlPruebaItem[]): Contro
         itemId: item.id,
         itemAnterior: { ...item, estado: 'pendiente_produccion' },
         patch: { estado: 'audiencia_fijada' },
+      });
+      result = r.items;
+      continue;
+    }
+
+    if (item.tipo === 'pericial' && item.estado === 'cargo_no_aceptado') {
+      const r = evaluarSubProcesosPericial({
+        items: result,
+        itemId: item.id,
+        itemAnterior: { ...item, estado: 'perito_designado' },
+        patch: { estado: 'cargo_no_aceptado' },
       });
       result = r.items;
     }

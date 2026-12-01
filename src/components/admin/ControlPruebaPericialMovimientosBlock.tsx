@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import type { ControlPruebaItem, TipoTramitePericial } from '@/types/control-prueba';
 import {
+  cedulasIntimacionCargoDePadre,
   movimientosPericialesDePadre,
   PERICIAL_MOVIMIENTO_LABELS,
   ROLES_MOVIMIENTO_MANUAL,
@@ -27,6 +28,10 @@ import {
 import { FlaskConical, Plus, Trash2 } from 'lucide-react';
 
 const BOTON_AGREGAR_LABEL: Record<TipoTramitePericial, string> = {
+  aceptacion_cargo: 'Aceptado el cargo',
+  no_acepta_cargo: 'No acepta cargo',
+  pedido_remocion: 'Pide remoción',
+  remocion_perito: 'Removido',
   impugnacion_informe: 'Impugnación',
   aclaracion_perito: 'Aclaración perito',
   dictamen_complementario: 'Dict. complementario',
@@ -53,6 +58,10 @@ export function ControlPruebaPericialMovimientosBlock({
   compact,
 }: Props) {
   const movimientos = useMemo(() => movimientosPericialesDePadre(item.id, allItems), [allItems, item.id]);
+  const cedulasCargo = useMemo(
+    () => cedulasIntimacionCargoDePadre(allItems, item.id),
+    [allItems, item.id],
+  );
   const faseCfg = getEstadoConfig('prueba', String(item.estado), item);
   const impugnaciones = movimientos.filter((m) => m.tipo === 'impugnacion_informe').length;
 
@@ -74,8 +83,9 @@ export function ControlPruebaPericialMovimientosBlock({
       </div>
 
       <p className="text-[10px] text-muted-foreground">
-        Fases: designación → traslado de puntos → dictamen → impugnaciones / aclaraciones / dictamen complementario.
-        Marque <strong>Producida</strong> o <strong>Desistida</strong> cuando la prueba pericial esté cerrada.
+        Fases: designación → aceptación del cargo (o no acepta → intimación por cédula → remoción) →
+        traslado de puntos → dictamen → impugnaciones / aclaraciones. Marque{' '}
+        <strong>Producida</strong> o <strong>Desistida</strong> cuando la pericia esté cerrada.
       </p>
 
       {item.pericial?.peritoDesignado && (
@@ -106,10 +116,17 @@ export function ControlPruebaPericialMovimientosBlock({
           )}
         </div>
 
+        {cedulasCargo.length > 0 && (
+          <p className="text-[10px] text-orange-900 bg-orange-50 border border-orange-200 rounded px-2 py-1.5">
+            Intimación al perito vía cédula hija ({cedulasCargo.length}). Está en Comunicaciones,
+            vinculada a esta pericia.
+          </p>
+        )}
+
         {movimientos.length === 0 ? (
           <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
-            Sin movimientos. Agregue impugnaciones, aclaraciones del perito o dictámenes complementarios según el
-            expediente.
+            Sin movimientos. Cargue aceptación o rechazo del cargo, remoción, o más adelante
+            impugnaciones y aclaraciones.
           </p>
         ) : (
           <ul className="space-y-2">
