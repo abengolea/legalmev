@@ -24,6 +24,7 @@ import {
 import {
   labelParteConDocumentos,
   parteContrariaDefault,
+  patchEstadoDocumentalEnPoder,
   requiereFlujoDocumentalEnPoder,
   intimacionDocumentalActiva,
 } from '@/lib/control-prueba-documental-poder';
@@ -403,6 +404,51 @@ export function cedulasIntimacionDocumentalDePadre(
   return items.filter(
     (i) => i.vinculo?.parentItemId === parentId && i.vinculo?.rol === 'cedula_intimacion_documental',
   );
+}
+
+export function esCedulaIntimacionDocumental(
+  item: Pick<ControlPruebaItem, 'vinculo' | 'tipo'>,
+): boolean {
+  return item.vinculo?.rol === 'cedula_intimacion_documental';
+}
+
+export function ultimaCedulaIntimacionSinSucesor(
+  items: ControlPruebaItem[],
+  parentId: string,
+): ControlPruebaItem | null {
+  const cedulas = cedulasIntimacionDocumentalDePadre(items, parentId).sort((a, b) => a.orden - b.orden);
+  for (let i = cedulas.length - 1; i >= 0; i--) {
+    const c = cedulas[i];
+    if (c && !c.diligencia?.oficioSucesorId) return c;
+  }
+  return null;
+}
+
+/** Hay intimación previa y la prueba no se produjo: el juez puede volver a intimar. */
+export function puedeReiterarIntimacionDocumental(
+  padre: Pick<ControlPruebaItem, 'tipo' | 'estado' | 'id'>,
+  items: ControlPruebaItem[],
+): boolean {
+  if (!requiereFlujoDocumentalEnPoder(padre.tipo)) return false;
+  const estado = String(padre.estado);
+  if (
+    estado !== 'intimacion_ordenada' &&
+    estado !== 'exhibicion_parcial' &&
+    estado !== 'apercibimiento_en_contra'
+  ) {
+    return false;
+  }
+  return ultimaCedulaIntimacionSinSucesor(items, padre.id) != null;
+}
+
+function patchCedulaConSucesor(origen: ControlPruebaItem, sucesorId: string): ControlPruebaItem {
+  return {
+    ...origen,
+    diligencia: {
+      ...origen.diligencia,
+      oficioSucesorId: sucesorId,
+    },
+  };
 }
 
 function triggerKeyIntimacionDocumental(parentId: string, parte: string, plazo: string, medio: string): string {
@@ -1107,6 +1153,67 @@ export function evaluarSubProcesosAutomaticos(ctx: SubprocesoEvalContext): Subpr
       ...constatacion.alertas,
       ...desistimiento.alertas,
     ],
+  };
+}
+
+/**
+ * El juez volvió a intimar porque no se produjo la documental.
+ * Encadena una cédula hija (reiteración) a la última intimación, como sucesor de oficio.
+ */
+export function crearCedulaReiteracionIntimacionDocumental(
+  items: ControlPruebaItem[],
+  parentId: string,
+): { items: ControlPruebaItem[]; creado: ControlPruebaItem | null; alertas: string[] } {
+  const padre = items.find((i) => i.id === parentId);
+  if (!padre || !puedeReiterarIntimacionDocumental(padre, items)) {
+    return { items, creado: null, alertas: [] };
+  }
+
+  const origen = ultimaCedulaIntimacionSinSucesor(items, parentId);
+  if (!origen) return { items, creado: null, alertas: [] };
+
+  let working = [...items];
+  let padreActual = padre;
+  if (String(padre.estado) === 'apercibimiento_en_contra') {
+    const patch = patchEstadoDocumentalEnPoder(padre, 'intimacion_ordenada');
+    working = working.map((i) => (i.id === padre.id ? { ...i, ...patch } : i));
+    padreActual = working.find((i) => i.id === padre.id) ?? padre;
+  }
+
+  const n = cedulasIntimacionDocumentalDePadre(working, parentId).length + 1;
+  const porFaltantes = String(padreActual.estado) === 'exhibicion_parcial';
+  const dest =
+    origen.diligencia?.destinatario?.trim() ||
+    labelParteConDocumentos(
+      String(padreActual.documentalEnPoder?.parteConDocumentos ?? parteContrariaDefault(padreActual.ofrecidaPor)),
+    );
+  const creado = buildCedulaIntimacionDocumental(padreActual, {
+    destinatario: dest,
+    autoCreated: false,
+    triggerKey: `cedula_intimacion_documental|${padre.id}|reiteracion|${n}`,
+    orden: working.length + 1,
+    porFaltantes,
+    observaciones:
+      'Reiteración de intimación: no se produjo la documental y el tribunal volvió a intimar. La cédula anterior queda en el historial.',
+  });
+  const label = porFaltantes
+    ? `Cédula reiteración de intimación (faltante) — ${dest}`
+    : `Cédula reiteración de intimación — ${dest}`;
+  creado.descripcion = label;
+  if (creado.vinculo) creado.vinculo = { ...creado.vinculo, vinculoLabel: label };
+  creado.diligencia = {
+    ...creado.diligencia,
+    oficioOrigenId: origen.id,
+    motivoPedido: 'reiteracion',
+    destinatario: dest,
+    pruebaVinculadaId: padre.id,
+  };
+
+  working = working.map((i) => (i.id === origen.id ? patchCedulaConSucesor(i, creado.id) : i));
+  return {
+    items: [...working, creado],
+    creado,
+    alertas: ['Se creó cédula de reiteración de intimación. La anterior queda en el historial.'],
   };
 }
 

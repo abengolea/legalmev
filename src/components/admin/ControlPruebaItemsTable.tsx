@@ -103,6 +103,7 @@ export type ControlItemsTableProps = {
   onUpdate: (id: string, patch: Partial<ControlPruebaItem>) => void;
   onRemove: (id: string) => void;
   onAddCedulaVinculada?: (parentId: string, destinatario?: string) => void;
+  onReiterarIntimacionDocumental?: (parentId: string) => void;
   onAddOficioAutenticidad?: (parentId: string, destinatario?: string) => void;
   onCrearRogatorio?: (parentId: string, destinatario?: string) => void;
   onUpdateRogatorioHitos?: (tramiteId: string, hitos: RogatorioHito[]) => void;
@@ -232,6 +233,7 @@ export function ControlPruebaItemsTable({
   onUpdate,
   onRemove,
   onAddCedulaVinculada,
+  onReiterarIntimacionDocumental,
   onAddOficioAutenticidad,
   onCrearRogatorio,
   onUpdateRogatorioHitos,
@@ -577,6 +579,18 @@ export function ControlPruebaItemsTable({
                           Ver aclaración →
                         </Button>
                       )}
+                      {item.vinculo?.rol === 'cedula_intimacion_documental' &&
+                        item.diligencia?.oficioSucesorId &&
+                        onFocusItem && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-auto p-0 text-[10px] text-fuchsia-800"
+                          onClick={() => onFocusItem(item.diligencia!.oficioSucesorId!)}
+                        >
+                          Ver pedido nuevo →
+                        </Button>
+                      )}
                     </div>
                   )}
                   {usaFlujoDocumentalEnPoder(item) && (
@@ -587,6 +601,11 @@ export function ControlPruebaItemsTable({
                         allItems={allItems}
                         onAddCedula={
                           onAddCedulaVinculada ? () => onAddCedulaVinculada(item.id) : undefined
+                        }
+                        onReiterarIntimacion={
+                          onReiterarIntimacionDocumental
+                            ? () => onReiterarIntimacionDocumental(item.id)
+                            : undefined
                         }
                         onFocusSubproceso={onFocusItem}
                       />
@@ -856,6 +875,7 @@ export function ControlPruebaItemsTable({
                       )}
                       onUpdate={(patch) => onUpdate(item.id, patch)}
                       onAddCedulaVinculada={onAddCedulaVinculada}
+                      onReiterarIntimacionDocumental={onReiterarIntimacionDocumental}
                       onAddOficioAutenticidad={onAddOficioAutenticidad}
                       onCrearRogatorio={onCrearRogatorio}
                       onUpdateRogatorioHitos={onUpdateRogatorioHitos}

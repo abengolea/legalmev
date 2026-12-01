@@ -51,6 +51,7 @@ type Props = {
   diligenciaItems?: ControlPruebaItem[];
   onUpdate: (patch: Partial<ControlPruebaItem>) => void;
   onAddCedulaVinculada?: (parentId: string, destinatario?: string) => void;
+  onReiterarIntimacionDocumental?: (parentId: string) => void;
   onAddOficioAutenticidad?: (parentId: string, destinatario?: string) => void;
   onCrearRogatorio?: (parentId: string, destinatario?: string) => void;
   onUpdateRogatorioHitos?: (tramiteId: string, hitos: RogatorioHito[]) => void;
@@ -73,6 +74,7 @@ export function ControlPruebaItemDetail({
   diligenciaItems = [],
   onUpdate,
   onAddCedulaVinculada,
+  onReiterarIntimacionDocumental,
   onAddOficioAutenticidad,
   onCrearRogatorio,
   onUpdateRogatorioHitos,
@@ -362,6 +364,9 @@ export function ControlPruebaItemDetail({
           onAddCedula={
             onAddCedulaVinculada ? (destinatario) => onAddCedulaVinculada(item.id, destinatario) : undefined
           }
+          onReiterarIntimacion={
+            onReiterarIntimacionDocumental ? () => onReiterarIntimacionDocumental(item.id) : undefined
+          }
           onFocusSubproceso={onFocusItem}
           compact={compact}
         />
@@ -464,10 +469,14 @@ export function ControlPruebaItemDetail({
             <div className="sm:col-span-2 rounded-lg border border-violet-300 bg-violet-50/60 p-3 space-y-2">
               <Label className="text-xs font-medium flex items-center gap-1.5">
                 <Link2 className="h-3.5 w-3.5" />
-                Cédula de intimación documental
+                {item.diligencia?.motivoPedido === 'reiteracion'
+                  ? 'Reiteración de intimación documental'
+                  : 'Cédula de intimación documental'}
               </Label>
               <p className="text-[10px] text-muted-foreground">
-                Intima a la contraparte para acompañar documentación en su poder.
+                {item.diligencia?.motivoPedido === 'reiteracion'
+                  ? 'Reiteración de intimación: el juez volvió a intimar porque no se produjo la documental. La cédula anterior queda en el historial.'
+                  : 'Intima a la contraparte para acompañar documentación en su poder.'}
                 {item.diligencia?.plazoContestacion && (
                   <> Plazo de exhibición: <strong>{item.diligencia.plazoContestacion}</strong>.</>
                 )}

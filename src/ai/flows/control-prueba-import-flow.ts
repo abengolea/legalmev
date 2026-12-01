@@ -275,7 +275,7 @@ ofrecidaPor: **actor o demandado** (quien ofreció el medio). Excepción: perici
   - Tribunal intimó a exhibir → intimacionOrdenada: true, estadoSugerido: **intimacion_ordenada**, fechaLimite = plazo
   - Acompañaron **parte** de lo intimado / faltan documentos → **exhibicion_parcial**
   - Venció el plazo sin acompañar / apercibimiento → **apercibimiento_en_contra**
-- **PROHIBIDO** crear ítem diligencia/cedula de intimación a mano. El sistema crea **una** cédula automáticamente cuando intimacionOrdenada=true (o exhibicion_parcial).
+- **PROHIBIDO** crear ítem diligencia/cedula de intimación a mano. El sistema crea **una** cédula automáticamente cuando intimacionOrdenada=true (o exhibicion_parcial). Si el juez volvió a intimar porque no se produjo → no creés otro ítem de prueba: es **reiteración de intimación** (cédula sucesora de la anterior).
 
 **C) Prueba informativa admitida** — categoria=prueba, tipo=**informativa** (apartado Prueba). Medio originario (“se informa / se oficia a…”). Completar destinatarioOficio (campo propio, no en observaciones) y fechaLimite si hay plazo.
 - **ofrecidaPor: actor o demandado** — quien la ofreció en demanda/contestación/apertura. **NUNCA** tribunal (el tribunal libera el oficio; la parte ofrece el medio).

@@ -44,6 +44,7 @@ import {
 } from '@/lib/control-prueba-documental-autenticidad-consolidate';
 import {
   crearCedulaManualVinculada,
+  crearCedulaReiteracionIntimacionDocumental,
   crearCedulaReintentoVinculada,
   crearEventoAudienciaManual,
   crearMandamientoConduccionTestigo,
@@ -1425,6 +1426,31 @@ export function ControlPruebaPanel() {
     }
   };
 
+  const reiterarIntimacionDocumental = (parentId: string) => {
+    let nuevoId: string | null = null;
+    let alertas: string[] = [];
+    setDraftItems((prev) => {
+      const result = crearCedulaReiteracionIntimacionDocumental(prev, parentId);
+      if (!result.creado) return prev;
+      nuevoId = result.creado.id;
+      alertas = result.alertas;
+      return result.items.map((item, index) => ({ ...item, orden: index + 1 }));
+    });
+    if (nuevoId) {
+      toast({
+        title: 'Reiteración de intimación',
+        description: alertas[0] ?? 'Se creó la cédula sucesora en Comunicaciones.',
+      });
+      handleFocusItem(nuevoId);
+    } else {
+      toast({
+        title: 'No se pudo reiterar la intimación',
+        description: 'Tiene que haber una cédula de intimación previa y la prueba no puede estar cerrada.',
+        variant: 'destructive',
+      });
+    }
+  };
+
   const addCedulaVinculada = (parentId: string, destinatario?: string) => {
     let nuevoId: string | null = null;
     setDraftItems((prev) => {
@@ -1724,6 +1750,7 @@ export function ControlPruebaPanel() {
             onUpdate={updateItem}
             onRemove={removeItem}
             onAddCedulaVinculada={addCedulaVinculada}
+            onReiterarIntimacionDocumental={reiterarIntimacionDocumental}
             onNuevaAudienciaVinculada={addNuevaAudienciaVinculada}
             onAddOficioAutenticidad={addOficioAutenticidad}
             onCrearRogatorio={addRogatorioLey22172}

@@ -1,4 +1,5 @@
 import type { ControlPruebaItem } from '@/types/control-prueba';
+import { esCedulaIntimacionDocumental } from '@/lib/control-prueba-subprocesos';
 
 export type ResolucionVisual = 'completa' | 'parcial' | 'vencida' | null;
 
@@ -47,8 +48,18 @@ export function resolucionEtiqueta(item: ControlPruebaItem, allItems: ControlPru
       ? `Cumplido parcial — reiterar en #${sucesor.orden}`
       : 'Cumplido parcial — pendiente oficio de aclaración';
   }
+  if (esCedulaIntimacionDocumental(item) && item.diligencia?.oficioSucesorId) {
+    const sucesor = allItems.find((i) => i.id === item.diligencia?.oficioSucesorId);
+    return sucesor
+      ? `Sin producción — reiteración en #${sucesor.orden}`
+      : 'Sin producción — reiteración de intimación';
+  }
   if (item.diligencia?.oficioOrigenId) {
     const origen = allItems.find((i) => i.id === item.diligencia?.oficioOrigenId);
+    const motivo = item.diligencia?.motivoPedido;
+    if (esCedulaIntimacionDocumental(item) && motivo === 'reiteracion') {
+      return origen ? `Reiteración de intimación — continúa #${origen.orden}` : 'Reiteración de intimación';
+    }
     return origen ? `Oficio aclaratorio de #${origen.orden}` : 'Oficio aclaratorio';
   }
   return null;
@@ -63,7 +74,7 @@ export function resolucionBadgeClass(item: ControlPruebaItem): string {
     case 'vencida':
       return 'bg-red-100 text-red-900 border-red-300';
     default:
-      if (item.diligencia?.oficioOrigenId) {
+      if (item.diligencia?.oficioOrigenId || item.diligencia?.oficioSucesorId) {
         return 'bg-sky-100 text-sky-900 border-sky-300';
       }
       return '';
